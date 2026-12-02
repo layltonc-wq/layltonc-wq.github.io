@@ -3,6 +3,8 @@ const { chromium } = require('playwright');
 const H=require('../lib/harness.js');const harness=(b,o)=>H.preparar(b,o);
 const R=require('path').resolve(__dirname,'..','..')+'/';
 const T='vicencia-pe';
+// mês cujo ÚLTIMO dia cai entre 62 e 89 dias a partir de hoje (faixa "≤ 90 dias", nunca "≤ 60"), qualquer que seja a data de hoje
+function mesFaixa90(){for(let m=1;m<=5;m++){const d=new Date();const f=new Date(d.getFullYear(),d.getMonth()+m+1,0);const dias=Math.round((f-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);if(dias>=62&&dias<=89)return String(f.getMonth()+1).padStart(2,'0')+'/'+f.getFullYear();}throw new Error('sem mês na faixa');}
 function mesAno(offDias){const d=new Date(Date.now()+offDias*864e5);return String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();}
 function seed(){
  const t0=new Date(Date.now()-40*864e5).toISOString();
@@ -11,7 +13,7 @@ function seed(){
  ent.e0={medicamentoId:'m1',medicamentoNome:'Dipirona',tipo:'entrada',quantidade:500,lote:'L1',validade:'01/2030',criadoEm:t0,date:t0.slice(0,10),tenant_id:T};
  ent.s1=sa('s1','m1','Dipirona',100,'L1',mesAno(-40),'João Ramos',new Date(Date.now()-30*864e5).toISOString());   // vencido
  ent.s2=sa('s2','m2','Amoxicilina',60,'A1',mesAno(0),'João Ramos',new Date(Date.now()-20*864e5).toISOString());   // <=30
- ent.s3=sa('s3','m3','Losartana',40,'LS1',mesAno(50),'Agrovila',new Date(Date.now()-10*864e5).toISOString());      // <=90
+ ent.s3=sa('s3','m3','Losartana',40,'LS1',mesFaixa90(),'Agrovila',new Date(Date.now()-10*864e5).toISOString());      // <=90
  ent.s4=sa('s4','m4','Captopril',25,'C1',mesAno(400),'Agrovila',new Date(Date.now()-10*864e5).toISOString());      // em dia
  ent.s5=Object.assign(sa('s5','m1','Dipirona',999,'L1',mesAno(-40),'João Ramos',new Date().toISOString()),{descarte:true});
  ent.s6=sa('s6','m5','Gaze estéril',200,'G1',mesAno(0),'João Ramos',new Date(Date.now()-9*864e5).toISOString());
