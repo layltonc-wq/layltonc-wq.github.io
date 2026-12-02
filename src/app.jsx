@@ -13941,17 +13941,29 @@ function TabRecebimento(props){
   var _editRecebForm=useState({});var editRecebForm=_editRecebForm[0];var setEditRecebForm=_editRecebForm[1];
   var _salvandoEditReceb=useState(false);var salvandoEditReceb=_salvandoEditReceb[0];var setSalvandoEditReceb=_salvandoEditReceb[1];
   function blankItem(){_recSeq++;return{key:'it'+_recSeq,medId:'',medNome:'',busca:'',qtd:'',lote:'',validade:'',obs:'',semLote:false,real:null};}
-  var _data=useState(todayStr());var data=_data[0];var setData=_data[1];
-  var _forn=useState('');var fornecedor=_forn[0];var setFornecedor=_forn[1];
+  // Rascunho automático da entrada: se a página recarregar (atualização do sistema, queda de internet, celular
+  // que fecha o app), o que já foi digitado volta sozinho. Some quando o recebimento é finalizado.
+  var _rascKey='fc_rec_rasc_'+tenantDe(user)+'_'+(user.uid||'');
+  function _lerRasc(){try{var r=JSON.parse(localStorage.getItem(_rascKey)||'null');if(r&&r.em&&(Date.now()-r.em)<864e5&&r.itens&&r.itens.length)return r;}catch(e){}return null;}
+  var _rascIni=useState(_lerRasc);var rascIni=_rascIni[0];
+  var _rascAviso=useState(!!rascIni);var rascAviso=_rascAviso[0];var setRascAviso=_rascAviso[1];
+  var _data=useState(rascIni&&rascIni.data||todayStr());var data=_data[0];var setData=_data[1];
+  var _forn=useState(rascIni?(rascIni.fornecedor||''):'');var fornecedor=_forn[0];var setFornecedor=_forn[1];
   // Modo "Nota Fiscal" (pedido da usuária, 06/10/2026): quando ela já tem a nota em mãos no momento do
   // recebimento (tudo bateu certinho), Nº da nota e Valor total viram obrigatórios e o recebimento já
   // entra CONCILIADO — não fica pendente aguardando a conciliação de Importar Notas. Também gera o
   // registro da nota fiscal (notas_fiscais) na mesma hora, pros relatórios/histórico que leem de lá.
-  var _modoRec=useState(temLocais(user)?'nota':'simples');var modoRec=_modoRec[0];var setModoRec=_modoRec[1];// 'simples' | 'nota' | 'permuta' | 'doacao' (permuta/doação só com módulo locais = Itaquitinga, que recebe apenas com nota)
-  var _nfNumero=useState('');var nfNumero=_nfNumero[0];var setNfNumero=_nfNumero[1];
-  var _nfValorTotal=useState('');var nfValorTotal=_nfValorTotal[0];var setNfValorTotal=_nfValorTotal[1];
-  var _resp=useState(user.name||'');var responsavel=_resp[0];var setResponsavel=_resp[1];
-  var _itens=useState([blankItem()]);var itens=_itens[0];var setItens=_itens[1];
+  var _modoRec=useState(rascIni&&rascIni.modoRec||(temLocais(user)?'nota':'simples'));var modoRec=_modoRec[0];var setModoRec=_modoRec[1];// 'simples' | 'nota' | 'permuta' | 'doacao' (permuta/doação só com módulo locais = Itaquitinga, que recebe apenas com nota)
+  var _nfNumero=useState(rascIni?(rascIni.nfNumero||''):'');var nfNumero=_nfNumero[0];var setNfNumero=_nfNumero[1];
+  var _nfValorTotal=useState(rascIni?(rascIni.nfValorTotal||''):'');var nfValorTotal=_nfValorTotal[0];var setNfValorTotal=_nfValorTotal[1];
+  var _resp=useState(rascIni&&rascIni.responsavel||user.name||'');var responsavel=_resp[0];var setResponsavel=_resp[1];
+  var _itens=useState(function(){return rascIni?rascIni.itens.map(function(it){return Object.assign({},it,{key:blankItem().key});}):[blankItem()];});var itens=_itens[0];var setItens=_itens[1];
+  useEffect(function(){
+    var vazio=!fornecedor.trim()&&!nfNumero&&!nfValorTotal&&itens.every(function(it){return !it.medId&&!it.medNome&&!it.busca&&!it.qtd&&!it.lote&&!it.validade&&!it.obs;});
+    window.__fcSujo=!vazio;// avisa a atualização automática do sistema que há trabalho em andamento
+    try{if(vazio)localStorage.removeItem(_rascKey);else localStorage.setItem(_rascKey,JSON.stringify({em:Date.now(),data:data,fornecedor:fornecedor,modoRec:modoRec,nfNumero:nfNumero,nfValorTotal:nfValorTotal,responsavel:responsavel,itens:itens}));}catch(e){}
+  },[fornecedor,nfNumero,nfValorTotal,itens,data,modoRec,responsavel]);
+  useEffect(function(){return function(){window.__fcSujo=false;};},[]);
   var _foco=useState(null);var focoItem=_foco[0];var setFocoItem=_foco[1];// item com dropdown de busca aberto
   var _aba=useState('fisico');var aba=_aba[0];var setAba=_aba[1];// 'fisico' | 'conciliacao'
   var _saving=useState(false);var saving=_saving[0];var setSaving=_saving[1];
@@ -14370,6 +14382,7 @@ function TabRecebimento(props){
       {aba==='notas'&&<ImportarNotas user={user} medications={medications} stock={stock}/>}
       {aba==='divergencias'&&<PainelDivergenciasV2 user={user} stock={stock}/>}
 
+      {rascAviso&&<div data-fc="rasc-aviso" style={{background:'#EFF6FF',border:'1px solid #BFDBFE',borderRadius:12,padding:'10px 12px',marginBottom:10,fontSize:12.5,color:'#1E3A8A',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><span style={{flex:1,minWidth:180}}>Recuperamos o que você já tinha digitado nesta entrada.</span><button type="button" data-fc="rasc-descartar" onClick={function(){setFornecedor('');setNfNumero('');setNfValorTotal('');setData(todayStr());setItens([blankItem()]);setFocoItem(null);setRascAviso(false);}} style={{background:'#fff',border:'1px solid #93C5FD',borderRadius:8,padding:'6px 10px',fontSize:12,fontWeight:700,color:'#1E40AF',cursor:'pointer'}}>Descartar</button><button type="button" onClick={function(){setRascAviso(false);}} style={{background:'transparent',border:'none',fontSize:12,fontWeight:700,color:'#1E40AF',cursor:'pointer'}}>OK</button></div>}
       {aba==='fisico'&&<div>
       {/* FORMULÁRIO */}
       <div data-tour="receb-form" style={{background:'#fff',borderRadius:16,padding:16,boxShadow:'0 2px 12px rgba(0,0,0,.06)',border:'1px solid #F1F5F9',marginBottom:16}}>
