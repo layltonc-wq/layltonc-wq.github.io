@@ -10724,7 +10724,7 @@ function TabPrevisao(props){
   // encerrado volta ao saldo da ata (pedidoAcumulado diminui); o que chegou a mais só abate do saldo se a pessoa disser que sim.
   function cfChegou(r,idx){return ((r.conf&&r.conf.chegadas)||[]).reduce(function(s,c){return s+(Number(c.itens&&c.itens[idx])||0);},0);}
   function cfResta(r,d){var dev=Number(r.conf&&r.conf.devolvidos&&r.conf.devolvidos[d.idx])||0;return Math.max(0,d.qtd-cfChegou(r,d.idx)-dev);}
-  function cfStatus(r){if(r.conf&&r.conf.status==='encerrado')return 'feito';return r.deltas.some(function(d){return cfChegou(r,d.idx)>0;})?'andamento':'aguardando';}
+  function cfStatus(r){if(r.conf&&r.conf.status==='encerrado')return 'feito';if(r.conf&&r.conf.faltaChegar)return 'falta';return r.deltas.some(function(d){return cfChegou(r,d.idx)>0;})?'andamento':'aguardando';}
   // Pendências por item da ata (índice do item): o que JÁ FOI PEDIDO e ainda não chegou (pedido não encerrado) e, para lembrar
   // mesmo depois de encerrar, as faltas dos últimos 90 dias. Serve pra não pedir de novo e duplicar (ex.: fornecedor sem estoque).
   function cfPendencias(ata){
@@ -10775,7 +10775,7 @@ function TabPrevisao(props){
     }).catch(function(e){setMsg('e:Não foi possível salvar a conferência: '+((e&&e.message)||e));});
   }
   function cfNomeItem(ata,idx){var it=(ata.itens||[])[idx];return (it&&it.descricao)||('Item '+(idx+1));}
-  function cfCopiaConf(r){var c=r.conf||{};return {chegadas:(c.chegadas||[]).slice(),devolvidos:Object.assign({},c.devolvidos||{}),excessos:Object.assign({},c.excessos||{}),status:c.status||'',encerradoEm:c.encerradoEm||'',encerradoPor:c.encerradoPor||'',extrasAbatidos:Object.assign({},c.extrasAbatidos||{}),semEstoque:Object.assign({},c.semEstoque||{}),naoEntregues:Object.assign({},c.naoEntregues||{})};}
+  function cfCopiaConf(r){var c=r.conf||{};return {chegadas:(c.chegadas||[]).slice(),devolvidos:Object.assign({},c.devolvidos||{}),excessos:Object.assign({},c.excessos||{}),status:c.status||'',encerradoEm:c.encerradoEm||'',encerradoPor:c.encerradoPor||'',extrasAbatidos:Object.assign({},c.extrasAbatidos||{}),semEstoque:Object.assign({},c.semEstoque||{}),naoEntregues:Object.assign({},c.naoEntregues||{}),faltaChegar:!!c.faltaChegar,faltaEm:c.faltaEm||''};}
   function cfRegistrar(ata,r,resp){
     resp=resp||{ex:{},extra:{}};
     var ent=(cfAberto&&cfAberto.inputs)||{};var itens={},excesso={},algum=false;
@@ -10786,7 +10786,7 @@ function TabPrevisao(props){
       var resta=cfResta(r,d);
       if(v>resta&&resp.ex[d.idx]===undefined){
         var ex=v-resta;
-        (function(d,ex){confirm2('Chegou a mais','Chegou '+ex+' a mais de "'+cfNomeItem(ata,d.idx)+'" (pedido: '+d.qtd+').\n\nAbater esses '+ex+' também do saldo da ata?',function(){var r2={ex:Object.assign({},resp.ex),extra:resp.extra};r2.ex[d.idx]=true;cfRegistrar(ata,r,r2);},'warning','Abater do saldo',{cancelTxt:'Só registrar',onNo:function(){var r2={ex:Object.assign({},resp.ex),extra:resp.extra};r2.ex[d.idx]=false;cfRegistrar(ata,r,r2);}});})(d,ex);
+        (function(d,ex){confirm2('Chegou a mais','Chegou '+ex+' a mais de "'+cfNomeItem(ata,d.idx)+'" (pedido: '+d.qtd+').\n\nAbater esses '+ex+' também do saldo da ata?',function(){var r2={ex:Object.assign({},resp.ex),extra:resp.extra,mover:resp.mover};r2.ex[d.idx]=true;cfRegistrar(ata,r,r2);},'warning','Abater do saldo',{cancelTxt:'Só registrar',onNo:function(){var r2={ex:Object.assign({},resp.ex),extra:resp.extra,mover:resp.mover};r2.ex[d.idx]=false;cfRegistrar(ata,r,r2);}});})(d,ex);
         return;
       }
     }
@@ -10794,7 +10794,7 @@ function TabPrevisao(props){
     for(var ki=0;ki<ks0.length;ki++){
       var k0=ks0[ki];var v0=_parseQtdInput(extrasIn0[k0]||'');if(v0<=0)continue;
       if(resp.extra[k0]===undefined){
-        (function(k0,v0){confirm2('Item fora do pedido','Chegou "'+cfNomeItem(ata,Number(k0))+'" ('+v0+'), que não estava no pedido.\n\nAbater essa quantidade do saldo da ata?',function(){var r2={ex:resp.ex,extra:Object.assign({},resp.extra)};r2.extra[k0]=true;cfRegistrar(ata,r,r2);},'warning','Abater do saldo',{cancelTxt:'Só registrar',onNo:function(){var r2={ex:resp.ex,extra:Object.assign({},resp.extra)};r2.extra[k0]=false;cfRegistrar(ata,r,r2);}});})(k0,v0);
+        (function(k0,v0){confirm2('Item fora do pedido','Chegou "'+cfNomeItem(ata,Number(k0))+'" ('+v0+'), que não estava no pedido.\n\nAbater essa quantidade do saldo da ata?',function(){var r2={ex:resp.ex,extra:Object.assign({},resp.extra),mover:resp.mover};r2.extra[k0]=true;cfRegistrar(ata,r,r2);},'warning','Abater do saldo',{cancelTxt:'Só registrar',onNo:function(){var r2={ex:resp.ex,extra:Object.assign({},resp.extra),mover:resp.mover};r2.extra[k0]=false;cfRegistrar(ata,r,r2);}});})(k0,v0);
         return;
       }
     }
@@ -10817,8 +10817,29 @@ function TabPrevisao(props){
     Object.keys(extraAbate).forEach(function(k){conf.extrasAbatidos[k]=(Number(conf.extrasAbatidos[k])||0)+extraAbate[k];if(novos[k])novos[k].pedidoAcumulado=(Number(novos[k].pedidoAcumulado)||0)+extraAbate[k];});
     var tmp=Object.assign({},r,{conf:conf});
     var tudo=r.deltas.every(function(d){return cfResta(tmp,d)<=0;});
-    if(tudo){conf.status='encerrado';conf.encerradoEm=agora;conf.encerradoPor=user.name||'';}
-    cfGravar(ata,r,conf,novos,tudo?'Chegada registrada — pedido conferido por completo.':'Chegada registrada. O pedido segue em andamento até chegar o resto ou você encerrar.');
+    if(tudo){conf.status='encerrado';conf.encerradoEm=agora;conf.encerradoPor=user.name||'';conf.faltaChegar=false;}
+    else if(resp.mover){conf.faltaChegar=true;conf.faltaEm=conf.faltaEm||agora;}
+    cfGravar(ata,r,conf,novos,tudo?'Chegada registrada — pedido conferido por completo.':(resp.mover?'Chegada registrada. O que faltou foi para a aba "Falta chegar".':'Chegada registrada. O pedido segue em andamento até chegar o resto ou você encerrar.'));
+  }
+  // Manda o pedido (com o que ainda falta) para a aba "Falta chegar". Se foi digitado o que chegou, registra a chegada junto.
+  function cfMoverFalta(ata,r){
+    var ent=(cfAberto&&cfAberto.inputs)||{};var ex=(cfAberto&&cfAberto.extras)||{};
+    var digitou=r.deltas.some(function(d){return _parseQtdInput(ent[d.idx]||'')>0;})||Object.keys(ex).some(function(k){return _parseQtdInput(ex[k]||'')>0;});
+    if(digitou){cfRegistrar(ata,r,{ex:{},extra:{},mover:true});return;}
+    var conf=cfCopiaConf(r);conf.faltaChegar=true;conf.faltaEm=new Date().toISOString();
+    var novoReg=Object.assign({},r,{conf:conf});
+    var hist=historicoPedidosDaAta(ata).map(function(x){return x.id===r.id?novoReg:x;});
+    db.collection('atas').doc(ata.id).update({historicoPedidos:_semUndefined(hist)}).then(function(){
+      setCfAberto(null);setMsg('ok:Pedido enviado para a aba "Falta chegar".');setTimeout(function(){setMsg('');},3500);
+    }).catch(function(e){setMsg('e:Não foi possível salvar: '+((e&&e.message)||e));});
+  }
+  function cfVoltarPendentes(ata,r){
+    var conf=cfCopiaConf(r);conf.faltaChegar=false;conf.faltaEm='';
+    var novoReg=Object.assign({},r,{conf:conf});
+    var hist=historicoPedidosDaAta(ata).map(function(x){return x.id===r.id?novoReg:x;});
+    db.collection('atas').doc(ata.id).update({historicoPedidos:_semUndefined(hist)}).then(function(){
+      setCfAberto(null);setMsg('ok:Pedido voltou para Pendentes.');setTimeout(function(){setMsg('');},3000);
+    }).catch(function(e){setMsg('e:Não foi possível salvar: '+((e&&e.message)||e));});
   }
   function cfEncerrar(ata,r,sim){
     var dev={},tot=0;
@@ -10861,25 +10882,20 @@ function TabPrevisao(props){
   function chegadaTela(){
     var Bz='#1351B4';
     var lista=cfLista();
-    var pend=lista.filter(function(x){return cfStatus(x.r)!=='feito';});
+    var pend=lista.filter(function(x){var s0=cfStatus(x.r);return s0==='aguardando'||s0==='andamento';});
+    var faltam=lista.filter(function(x){return cfStatus(x.r)==='falta';});
     var feitos=lista.filter(function(x){return cfStatus(x.r)==='feito';});
-    var vis=cfFiltro==='pend'?pend:feitos;
+    var vis=cfFiltro==='pend'?pend:(cfFiltro==='falta'?faltam:feitos);
     var btn={padding:'9px 12px',borderRadius:8,border:'none',fontWeight:700,fontSize:12,cursor:'pointer'};
-    var badgeCor={aguardando:['#FEF3C7','#92400E','Aguardando chegada'],andamento:['#DBEAFE','#1E40AF','Em andamento'],feito:['#DCFCE7','#166534','Conferido']};
+    var badgeCor={aguardando:['#FEF3C7','#92400E','Aguardando chegada'],andamento:['#DBEAFE','#1E40AF','Em andamento'],feito:['#DCFCE7','#166534','Conferido'],falta:['#FEE2E2','#991B1B','Falta chegar']};
     return(<div data-fc="cf-tela">
       <div style={{background:'#EFF6FF',border:'1px solid #BFDBFE',borderRadius:12,padding:'10px 12px',marginBottom:12,fontSize:12.5,color:'#1E3A8A'}}>Confira o que <b>chegou</b> contra o que foi <b>pedido</b>. O que não chegar e for encerrado <b>volta para o saldo da ata</b>.</div>
- {(function(){
-        var ip=cfItensPendentes();if(!ip.length)return null;
-        return(<details data-fc="cf-itens-pendentes" style={{background:'#FFFBEB',border:'1px solid #FCD34D',borderRadius:12,padding:'10px 12px',marginBottom:12}}>
-          <summary style={{cursor:'pointer',fontWeight:800,fontSize:13,color:'#92400E'}}>Itens pedidos e ainda não entregues ({ip.length})</summary>
-          <div style={{marginTop:8}}>{ip.map(function(o){return(<div key={o.ata.id+'#'+o.idx} data-fc="cf-item-pendente" style={{padding:'6px 0',borderTop:'1px solid #FDE68A',fontSize:12.5,color:'#78350F'}}>
-            <b>{cfNomeItem(o.ata,o.idx)}</b>: {o.p.qtd} un. · pedido de {fmtD(o.p.pedidos[0].em)}{o.p.semEstoque?' · fornecedor sem estoque':''}<span style={{color:'#A16207'}}> · {o.ata.nome}</span></div>);})}</div>
-        </details>);})()}
       <div style={{display:'flex',gap:6,marginBottom:12}}>
         <button type="button" data-fc="cf-f-pend" onClick={function(){setCfFiltro('pend');setCfAberto(null);}} className={'pill'+(cfFiltro==='pend'?' act':'')} style={cfFiltro==='pend'?{background:Bz,color:'#fff',borderColor:Bz}:{}}>Pendentes ({pend.length})</button>
+        <button type="button" data-fc="cf-f-falta" onClick={function(){setCfFiltro('falta');setCfAberto(null);}} className={'pill'+(cfFiltro==='falta'?' act':'')} style={cfFiltro==='falta'?{background:'#B91C1C',color:'#fff',borderColor:'#B91C1C'}:{}}>Falta chegar ({faltam.length})</button>
         <button type="button" data-fc="cf-f-feitos" onClick={function(){setCfFiltro('feitos');setCfAberto(null);}} className={'pill'+(cfFiltro==='feitos'?' act':'')} style={cfFiltro==='feitos'?{background:Bz,color:'#fff',borderColor:Bz}:{}}>Conferidos ({feitos.length})</button>
       </div>
-      {vis.length===0&&<div style={{textAlign:'center',color:'#94A3B8',fontSize:13,padding:'24px 0'}}>{cfFiltro==='pend'?'Nenhum pedido esperando conferência. Os pedidos fechados em "Pedidos" aparecem aqui.':'Nenhum pedido conferido ainda.'}</div>}
+      {vis.length===0&&<div style={{textAlign:'center',color:'#94A3B8',fontSize:13,padding:'24px 0'}}>{cfFiltro==='pend'?'Nenhum pedido esperando conferência. Os pedidos fechados em "Pedidos" aparecem aqui.':(cfFiltro==='falta'?'Nada faltando chegar. Quando um pedido chegar incompleto, toque em "Mandar o que falta para Falta chegar".':'Nenhum pedido conferido ainda.')}</div>}
       {vis.map(function(x){
         var r=x.r,ata=x.ata,st=cfStatus(r),bc=badgeCor[st];
         var totPed=r.deltas.reduce(function(s,d){return s+d.qtd;},0);
@@ -10918,7 +10934,7 @@ function TabPrevisao(props){
                 </div>}
               </div>);
             })()}
-            {r.deltas.map(function(d){
+            {r.deltas.filter(function(d){return st!=='falta'||cfResta(r,d)>0;}).map(function(d){
               var ch=cfChegou(r,d.idx),rs=cfResta(r,d),dev=Number(r.conf&&r.conf.devolvidos&&r.conf.devolvidos[d.idx])||0,ex=Number(r.conf&&r.conf.excessos&&r.conf.excessos[d.idx])||0;
               var dig=_parseQtdInput((cfAberto.inputs||{})[d.idx]||'');
               var dif=dig>0?(dig-rs):0;var v=cfV(ata,d.idx);
@@ -10983,6 +10999,8 @@ function TabPrevisao(props){
             {st!=='feito'&&<div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
               <button type="button" data-fc="cf-tudo" onClick={function(){var i={};r.deltas.forEach(function(d){var rs=cfResta(r,d);if(rs>0)i[d.idx]=String(rs);});setCfAberto(function(c){return Object.assign({},c,{inputs:i});});}} style={Object.assign({},btn,{background:'#F1F5F9',color:'#334155'})}>Chegou tudo</button>
               <button type="button" data-fc="cf-registrar" onClick={function(){cfRegistrar(ata,r);}} style={Object.assign({},btn,{background:Bz,color:'#fff',flex:1})}>Registrar chegada</button>
+              {st!=='falta'&&<button type="button" data-fc="cf-mover-falta" onClick={function(){cfMoverFalta(ata,r);}} style={Object.assign({},btn,{background:'#FEE2E2',color:'#991B1B'})}>Mandar o que falta para "Falta chegar"</button>}
+              {st==='falta'&&<button type="button" data-fc="cf-voltar-pend" onClick={function(){cfVoltarPendentes(ata,r);}} style={Object.assign({},btn,{background:'#F1F5F9',color:'#334155'})}>Voltar para Pendentes</button>}
               <button type="button" data-fc="cf-encerrar" onClick={function(){cfEncerrar(ata,r);}} style={Object.assign({},btn,{background:'#FEF3C7',color:'#92400E'})}>Encerrar (o que faltar volta ao saldo)</button>
             </div>}
           </div>}
