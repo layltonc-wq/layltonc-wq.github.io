@@ -10890,6 +10890,13 @@ function TabPrevisao(props){
     var badgeCor={aguardando:['#FEF3C7','#92400E','Aguardando chegada'],andamento:['#DBEAFE','#1E40AF','Em andamento'],feito:['#DCFCE7','#166534','Conferido'],falta:['#FEE2E2','#991B1B','Falta chegar']};
     return(<div data-fc="cf-tela">
       <div style={{background:'#EFF6FF',border:'1px solid #BFDBFE',borderRadius:12,padding:'10px 12px',marginBottom:12,fontSize:12.5,color:'#1E3A8A'}}>Confira o que <b>chegou</b> contra o que foi <b>pedido</b>. O que não chegar e for encerrado <b>volta para o saldo da ata</b>.</div>
+ {(function(){
+        var ip=cfItensPendentes();if(!ip.length)return null;
+        return(<details data-fc="cf-itens-pendentes" style={{background:'#FFFBEB',border:'1px solid #FCD34D',borderRadius:12,padding:'10px 12px',marginBottom:12}}>
+          <summary style={{cursor:'pointer',fontWeight:800,fontSize:13,color:'#92400E'}}>Itens pedidos e ainda não entregues ({ip.length})</summary>
+          <div style={{marginTop:8}}>{ip.map(function(o){return(<div key={o.ata.id+'#'+o.idx} data-fc="cf-item-pendente" style={{padding:'6px 0',borderTop:'1px solid #FDE68A',fontSize:12.5,color:'#78350F'}}>
+            <b>{cfNomeItem(o.ata,o.idx)}</b>: {o.p.qtd} un. · pedido de {fmtD(o.p.pedidos[0].em)}{o.p.semEstoque?' · fornecedor sem estoque':''}<span style={{color:'#A16207'}}> · {o.ata.nome}</span></div>);})}</div>
+        </details>);})()}
       <div style={{display:'flex',gap:6,marginBottom:12}}>
         <button type="button" data-fc="cf-f-pend" onClick={function(){setCfFiltro('pend');setCfAberto(null);}} className={'pill'+(cfFiltro==='pend'?' act':'')} style={cfFiltro==='pend'?{background:Bz,color:'#fff',borderColor:Bz}:{}}>Pendentes ({pend.length})</button>
         <button type="button" data-fc="cf-f-falta" onClick={function(){setCfFiltro('falta');setCfAberto(null);}} className={'pill'+(cfFiltro==='falta'?' act':'')} style={cfFiltro==='falta'?{background:'#B91C1C',color:'#fff',borderColor:'#B91C1C'}:{}}>Falta chegar ({faltam.length})</button>
