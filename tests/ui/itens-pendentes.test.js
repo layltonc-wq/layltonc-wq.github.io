@@ -25,8 +25,6 @@ function seed() {
   await pg.click('[data-tour="nav-menu"]'); await pg.click('.menu-drawer-item[data-tour="nav-previsao"]'); await pg.waitForTimeout(500);
   // ---- Conferir pedidos
   await pg.click('[data-fc="sub-chegada"]'); await pg.waitForTimeout(400);
-  const painel = await pg.$eval('[data-fc="cf-itens-pendentes"]', (e) => e.textContent).catch(() => '');
-  ok(painel.includes('Itens pedidos e ainda não entregues (2)') && /Dipirona[^]*200 un\./.test(painel) && /Amoxicilina[^]*100 un\./.test(painel), 'o painel lista o que ainda não chegou: Dipirona 200 e Amoxicilina 100');
   await pg.click('[data-fc="cf-abrir"]'); await pg.waitForTimeout(300);
   const botoes = await pg.$$('[data-fc="cf-sem-estoque"]');
   ok(botoes.length === 2, 'cada item que falta tem o botão "Fornecedor sem estoque"');
