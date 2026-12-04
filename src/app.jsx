@@ -10706,7 +10706,10 @@ function TabPrevisao(props){
     var prontos=listaAtas.map(function(at){return {ata:at,linhas:linhasPedidoAta(at)};}).filter(function(x){return x.linhas.length>0;});
     if(!prontos.length){setMsg('e:Coloque a quantidade nos itens antes de fechar.');return;}
     var tot=prontos.reduce(function(s,x){return s+x.linhas.reduce(function(t,l){return t+l.qtd;},0);},0);
-    confirm2('Fechar pedido'+(prontos.length>1?'s':''),'Fechar '+(prontos.length>1?prontos.length+' pedidos (um por ata)':'o pedido de "'+prontos[0].ata.nome+'"')+'? '+tot+' unidade(s) serão descontadas do saldo. (Dá para desfazer em cada ata.)',function(){
+    // itens que já têm pedido pendente (não entregue): avisa pra não duplicar
+    var dupl=[];
+    prontos.forEach(function(x){var pe=cfPendencias(x.ata);x.linhas.forEach(function(l){var i=l.item?(x.ata.itens||[]).indexOf(l.item):-1;if(i>=0&&pe[i]&&pe[i].qtd>0)dupl.push('• '+(l.desc||'Item')+': '+pe[i].qtd+' un. ainda não entregues');});});
+    confirm2('Fechar pedido'+(prontos.length>1?'s':''),'Fechar '+(prontos.length>1?prontos.length+' pedidos (um por ata)':'o pedido de "'+prontos[0].ata.nome+'"')+'? '+tot+' unidade(s) serão descontadas do saldo. (Dá para desfazer em cada ata.)'+(dupl.length?'\n\nATENÇÃO: estes itens já foram pedidos e ainda não chegaram. Pedir de novo pode duplicar:\n'+dupl.slice(0,8).join('\n')+(dupl.length>8?'\n… e mais '+(dupl.length-8):''):''),function(){
       var cadeia=Promise.resolve();var feitos=[];
       prontos.forEach(function(x){cadeia=cadeia.then(function(){return descontarPedidoDaAta(x.ata,x.linhas).then(function(){feitos.push(x.ata.id);});});});
       cadeia.then(function(){
@@ -10722,6 +10725,42 @@ function TabPrevisao(props){
   function cfChegou(r,idx){return ((r.conf&&r.conf.chegadas)||[]).reduce(function(s,c){return s+(Number(c.itens&&c.itens[idx])||0);},0);}
   function cfResta(r,d){var dev=Number(r.conf&&r.conf.devolvidos&&r.conf.devolvidos[d.idx])||0;return Math.max(0,d.qtd-cfChegou(r,d.idx)-dev);}
   function cfStatus(r){if(r.conf&&r.conf.status==='encerrado')return 'feito';return r.deltas.some(function(d){return cfChegou(r,d.idx)>0;})?'andamento':'aguardando';}
+  // Pendências por item da ata (índice do item): o que JÁ FOI PEDIDO e ainda não chegou (pedido não encerrado) e, para lembrar
+  // mesmo depois de encerrar, as faltas dos últimos 90 dias. Serve pra não pedir de novo e duplicar (ex.: fornecedor sem estoque).
+  function cfPendencias(ata){
+    var out={};var agora=Date.now();
+    historicoPedidosDaAta(ata).forEach(function(r){
+      if(r.id==='legacy'||!r.deltas)return;
+      var enc=!!(r.conf&&r.conf.status==='encerrado');
+      r.deltas.forEach(function(d){
+        var o=out[d.idx]||(out[d.idx]={qtd:0,pedidos:[],semEstoque:null,faltou:null});
+        if(!enc){
+          var rs=cfResta(r,d);
+          if(rs>0){o.qtd+=rs;o.pedidos.push({em:r.em,qtd:rs});var se=r.conf&&r.conf.semEstoque&&r.conf.semEstoque[d.idx];if(se)o.semEstoque=se;}
+        }else{
+          var ne=r.conf&&r.conf.naoEntregues&&r.conf.naoEntregues[d.idx];
+          if(ne&&(agora-new Date(ne.em).getTime())<90*864e5&&(!o.faltou||String(ne.em)>String(o.faltou.em)))o.faltou=ne;
+        }
+      });
+    });
+    return out;
+  }
+  function cfItensPendentes(){
+    var out=[];
+    atas.forEach(function(at){var pe=cfPendencias(at);Object.keys(pe).forEach(function(k){if(pe[k].qtd>0)out.push({ata:at,idx:Number(k),p:pe[k]});});});
+    out.sort(function(a,b){return String(a.p.pedidos[0].em).localeCompare(String(b.p.pedidos[0].em));});
+    return out;
+  }
+  // Marca (ou desmarca) que o fornecedor avisou que está sem estoque daquele item. Não mexe no saldo nem encerra o pedido.
+  function cfMarcarSemEstoque(ata,r,idx,sim){
+    var conf=cfCopiaConf(r);
+    if(sim)conf.semEstoque[idx]={em:new Date().toISOString(),por:user.name||''};else delete conf.semEstoque[idx];
+    var novoReg=Object.assign({},r,{conf:conf});
+    var hist=historicoPedidosDaAta(ata).map(function(x){return x.id===r.id?novoReg:x;});
+    db.collection('atas').doc(ata.id).update({historicoPedidos:_semUndefined(hist)}).then(function(){
+      setMsg('ok:'+(sim?'Anotado: o fornecedor está sem estoque deste item. Ele continua pendente.':'Marcação removida.'));setTimeout(function(){setMsg('');},3000);
+    }).catch(function(e){setMsg('e:Não foi possível salvar: '+((e&&e.message)||e));});
+  }
   function cfLista(){
     var out=[];
     atas.forEach(function(at){historicoPedidosDaAta(at).forEach(function(r){if(r.id==='legacy'||!r.deltas||!r.deltas.length)return;out.push({ata:at,r:r});});});
@@ -10736,7 +10775,7 @@ function TabPrevisao(props){
     }).catch(function(e){setMsg('e:Não foi possível salvar a conferência: '+((e&&e.message)||e));});
   }
   function cfNomeItem(ata,idx){var it=(ata.itens||[])[idx];return (it&&it.descricao)||('Item '+(idx+1));}
-  function cfCopiaConf(r){var c=r.conf||{};return {chegadas:(c.chegadas||[]).slice(),devolvidos:Object.assign({},c.devolvidos||{}),excessos:Object.assign({},c.excessos||{}),status:c.status||'',encerradoEm:c.encerradoEm||'',encerradoPor:c.encerradoPor||'',extrasAbatidos:Object.assign({},c.extrasAbatidos||{})};}
+  function cfCopiaConf(r){var c=r.conf||{};return {chegadas:(c.chegadas||[]).slice(),devolvidos:Object.assign({},c.devolvidos||{}),excessos:Object.assign({},c.excessos||{}),status:c.status||'',encerradoEm:c.encerradoEm||'',encerradoPor:c.encerradoPor||'',extrasAbatidos:Object.assign({},c.extrasAbatidos||{}),semEstoque:Object.assign({},c.semEstoque||{}),naoEntregues:Object.assign({},c.naoEntregues||{})};}
   function cfRegistrar(ata,r,resp){
     resp=resp||{ex:{},extra:{}};
     var ent=(cfAberto&&cfAberto.inputs)||{};var itens={},excesso={},algum=false;
@@ -10784,11 +10823,12 @@ function TabPrevisao(props){
   function cfEncerrar(ata,r,sim){
     var dev={},tot=0;
     r.deltas.forEach(function(d){var rs=cfResta(r,d);if(rs>0){dev[d.idx]=rs;tot+=rs;}});
-    var texto=tot>0?'Encerrar este pedido? '+tot+' unidade(s) que não chegaram voltam para o saldo da ata:\n\n'+Object.keys(dev).map(function(k){return '• '+cfNomeItem(ata,Number(k))+': '+dev[k];}).join('\n'):'Encerrar este pedido? Tudo o que foi pedido já chegou.';
+    var texto=tot>0?'Encerrar este pedido? '+tot+' unidade(s) que não chegaram voltam para o saldo da ata. O sistema vai lembrar dessa falta por 90 dias, ao fazer um novo pedido:\n\n'+Object.keys(dev).map(function(k){return '• '+cfNomeItem(ata,Number(k))+': '+dev[k];}).join('\n'):'Encerrar este pedido? Tudo o que foi pedido já chegou.';
     if(!sim){confirm2('Encerrar pedido',texto,function(){cfEncerrar(ata,r,true);},'warning','Encerrar');return;}
     var conf=cfCopiaConf(r);var agora=new Date().toISOString();
     var novos=(ata.itens||[]).map(function(it){return Object.assign({},it);});
     Object.keys(dev).forEach(function(k){conf.devolvidos[k]=(Number(conf.devolvidos[k])||0)+dev[k];if(novos[k])novos[k].pedidoAcumulado=Math.max(0,(Number(novos[k].pedidoAcumulado)||0)-dev[k]);});
+    Object.keys(dev).forEach(function(k){conf.naoEntregues[k]={qtd:dev[k],em:agora,semEstoque:!!(conf.semEstoque&&conf.semEstoque[k])};});
     conf.status='encerrado';conf.encerradoEm=agora;conf.encerradoPor=user.name||'';
     cfGravar(ata,r,conf,novos,tot>0?'Pedido encerrado — '+tot+' un. voltaram para o saldo da ata.':'Pedido encerrado.');
   }
@@ -10828,6 +10868,13 @@ function TabPrevisao(props){
     var badgeCor={aguardando:['#FEF3C7','#92400E','Aguardando chegada'],andamento:['#DBEAFE','#1E40AF','Em andamento'],feito:['#DCFCE7','#166534','Conferido']};
     return(<div data-fc="cf-tela">
       <div style={{background:'#EFF6FF',border:'1px solid #BFDBFE',borderRadius:12,padding:'10px 12px',marginBottom:12,fontSize:12.5,color:'#1E3A8A'}}>Confira o que <b>chegou</b> contra o que foi <b>pedido</b>. O que não chegar e for encerrado <b>volta para o saldo da ata</b>.</div>
+ {(function(){
+        var ip=cfItensPendentes();if(!ip.length)return null;
+        return(<details data-fc="cf-itens-pendentes" style={{background:'#FFFBEB',border:'1px solid #FCD34D',borderRadius:12,padding:'10px 12px',marginBottom:12}}>
+          <summary style={{cursor:'pointer',fontWeight:800,fontSize:13,color:'#92400E'}}>Itens pedidos e ainda não entregues ({ip.length})</summary>
+          <div style={{marginTop:8}}>{ip.map(function(o){return(<div key={o.ata.id+'#'+o.idx} data-fc="cf-item-pendente" style={{padding:'6px 0',borderTop:'1px solid #FDE68A',fontSize:12.5,color:'#78350F'}}>
+            <b>{cfNomeItem(o.ata,o.idx)}</b>: {o.p.qtd} un. · pedido de {fmtD(o.p.pedidos[0].em)}{o.p.semEstoque?' · fornecedor sem estoque':''}<span style={{color:'#A16207'}}> · {o.ata.nome}</span></div>);})}</div>
+        </details>);})()}
       <div style={{display:'flex',gap:6,marginBottom:12}}>
         <button type="button" data-fc="cf-f-pend" onClick={function(){setCfFiltro('pend');setCfAberto(null);}} className={'pill'+(cfFiltro==='pend'?' act':'')} style={cfFiltro==='pend'?{background:Bz,color:'#fff',borderColor:Bz}:{}}>Pendentes ({pend.length})</button>
         <button type="button" data-fc="cf-f-feitos" onClick={function(){setCfFiltro('feitos');setCfAberto(null);}} className={'pill'+(cfFiltro==='feitos'?' act':'')} style={cfFiltro==='feitos'?{background:Bz,color:'#fff',borderColor:Bz}:{}}>Conferidos ({feitos.length})</button>
@@ -10880,7 +10927,11 @@ function TabPrevisao(props){
                 <div style={{display:'flex',alignItems:'center',gap:8}}>
                   <div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,fontSize:13}}>{cfNomeItem(ata,d.idx)}</div>
                     <div data-fc="cf-valores" style={{fontSize:11.5,color:'#475569'}}>Pedido {d.qtd} × {_cfR(v)} = <b>{_cfR(d.qtd*v)}</b></div>
-                    <div style={{fontSize:11.5,color:'#64748B'}}>Já chegou {ch}{dev>0?' · voltou ao saldo '+dev:''}{ex>0?' · excesso abatido '+ex:''}{st!=='feito'?' · falta '+rs:''}</div></div>
+                    <div style={{fontSize:11.5,color:'#64748B'}}>Já chegou {ch}{dev>0?' · voltou ao saldo '+dev:''}{ex>0?' · excesso abatido '+ex:''}{st!=='feito'?' · falta '+rs:''}</div>
+                    {st!=='feito'&&rs>0&&(function(){var se=r.conf&&r.conf.semEstoque&&r.conf.semEstoque[d.idx];return(<div style={{marginTop:3,display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>
+                      {se&&<span data-fc="cf-sem-estoque-marca" style={{fontSize:11.5,fontWeight:700,color:'#B91C1C',background:'#FEE2E2',borderRadius:6,padding:'2px 8px'}}>Fornecedor sem estoque · {fmtD(se.em)}</span>}
+                      <button type="button" data-fc="cf-sem-estoque" onClick={function(){cfMarcarSemEstoque(ata,r,d.idx,!se);}} style={{border:'1px solid #CBD5E1',background:'#fff',color:'#475569',borderRadius:6,padding:'3px 8px',fontSize:11,fontWeight:700,cursor:'pointer'}}>{se?'Desmarcar':'Fornecedor sem estoque'}</button>
+                    </div>);})()}</div>
                   {st!=='feito'&&<input data-fc="cf-qtd" inputMode="numeric" placeholder="Chegou" value={(cfAberto.inputs||{})[d.idx]||''} onChange={function(ev){var v2=ev.target.value.replace(/[^0-9]/g,'');setCfAberto(function(c){var i=Object.assign({},c.inputs);i[d.idx]=v2;return Object.assign({},c,{inputs:i});});}} style={{width:90,padding:'8px',borderRadius:8,border:'1.5px solid #CBD5E1',fontSize:15,fontWeight:700,textAlign:'center'}}/>}
                 </div>
                 {st!=='feito'&&temNota&&<div data-fc="cf-nota-linha" style={{fontSize:11.5,marginTop:3,color:nt?'#1E3A8A':'#B91C1C'}}>{nt?<span>Nota: {_cfQ(nt.q)} × {_cfR(nt.v)} = <b>{_cfR(nt.t)}</b>{Math.abs(nt.q-d.qtd)>0.0001?<b style={{color:'#B45309'}}> · quantidade da nota ({_cfQ(nt.q)}) diferente do pedido ({d.qtd})</b>:<span style={{color:'#166534'}}> · quantidade bate com o pedido</span>}{v>0&&Math.abs(nt.v-v)>0.005?<b style={{color:'#B45309'}}> · preço da nota diferente da ata ({_cfR(v)})</b>:null}{dig>0&&Math.abs(nt.q-dig)>0.0001?<b style={{color:'#B45309'}}> · nota diz {_cfQ(nt.q)}, chegou {dig}</b>:null}</span>:'Este item não consta na nota.'}</div>}
@@ -10973,6 +11024,7 @@ function TabPrevisao(props){
         return true;
       });
       var temPedido=escolhidos.length>0;
+      var pendAta=cfPendencias(ata);
       function itemRow(x){
             var it=x.it;var saldo=(Number(it.qtdTeto)||0)-(Number(it.pedidoAcumulado)||0);var passa=x.q>saldo;
             var med=it.medicamentoId?medications.filter(function(m){return m.id===it.medicamentoId;})[0]:null;
@@ -10982,6 +11034,11 @@ function TabPrevisao(props){
                 <div style={{fontWeight:700,fontSize:13.5,color:'#1E293B'}}>{it.descricao||'(sem descrição)'}{it.marca?<span style={{fontWeight:400,color:'#64748B'}}> · {it.marca}</span>:null}</div>
                 <div style={{fontSize:11.5,color:passa?'#C2362D':'#64748B',marginTop:2}}>Saldo {saldo}{it.unidade?' '+it.unidade:''} · <span data-fc="lp-vunit">V. unit. R$ {_fmtNumBR(Number(it.vUnit)||0)}</span>{est!=null&&est!==undefined?' · estoque '+est:''}{passa?' ⚠ passa do saldo':''}</div>
                 {temModulo(user,'ordemFornecimento')&&<select data-fc="lp-of" className="inp" value={it.ordemFornecimento||''} onChange={function(ev){lpSetOrdem(ata,x.idx,ev.target.value);}} style={{margin:'5px 0 0',fontSize:12,padding:'5px 8px',maxWidth:'100%',color:it.ordemFornecimento?'#1E293B':'#B45309',fontWeight:it.ordemFornecimento?400:700}}><option value="">⚠️ Definir ordem de fornecimento</option>{ORDENS_FORNECIMENTO.map(function(o){return <option key={o.v} value={o.v}>{o.lbl}</option>;})}</select>}
+                {(function(){var pe=pendAta[x.idx];if(!pe)return null;
+                  if(pe.qtd>0)return(<div data-fc="lp-pendente" style={{marginTop:5,background:'#FEF3C7',border:'1px solid #FCD34D',borderRadius:8,padding:'6px 9px',fontSize:11.5,color:'#92400E'}}>
+                    <b>Já pedido e ainda não entregue: {pe.qtd} un.</b> (pedido de {fmtD(pe.pedidos[0].em)}){pe.semEstoque?' · o fornecedor avisou que está sem estoque':''}.{x.q>0?<b> Pedir de novo pode duplicar.</b>:' Confira antes de pedir.'}</div>);
+                  if(pe.faltou)return(<div data-fc="lp-faltou" style={{marginTop:5,background:'#F1F5F9',borderRadius:8,padding:'6px 9px',fontSize:11.5,color:'#475569'}}>Em {fmtD(pe.faltou.em)} foram pedidas {pe.faltou.qtd} un. que não chegaram{pe.faltou.semEstoque?' (fornecedor sem estoque)':''}.</div>);
+                  return null;})()}
               </div>
               <input data-fc="lp-qtd" inputMode="numeric" placeholder="Qtd" value={lpQtdItem(ata,x.idx)} onChange={function(ev){lpSetQtdItem(ata,x.idx,ev.target.value);}} style={Object.assign({},inp,passa?{borderColor:'#C2362D'}:{})}/>
             </div>);
