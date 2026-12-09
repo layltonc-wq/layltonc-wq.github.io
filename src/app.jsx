@@ -1173,7 +1173,11 @@ var top10Saidas=useMemo(function(){var map={};entries.forEach(function(e){if(e.t
 
 var saidasHoje=useMemo(function(){var hoje=todayStr();var porCat={};var totalGeral=0;entries.forEach(function(e){if(e.tipo!=='saida')return;if(!(e.criadoEm||'').startsWith(hoje))return;if(e.origemConferencia||e.isAjuste)return;if(_ehSaidaNaoReal(e))return;var qty=e.quantidade||0;totalGeral+=qty;var med=medications.find(function(m){return m.id===e.medicamentoId;});var cat=med?med.categoria||'medicamento':'medicamento';if(!porCat[cat])porCat[cat]=0;porCat[cat]+=qty;});var arr=[];for(var k in porCat){var ti=TIPOS[k]||TIPOS.medicamento;arr.push({key:k,label:ti.label,icon:ti.icon,cor:ti.cor,val:porCat[k]});}arr.sort(function(a,b){return b.val-a.val;});return {cats:arr,total:totalGeral};},[entries,medications]);
 
-var rankFunc=useMemo(function(){var d30=new Date();d30.setDate(d30.getDate()-30);var map={};entries.forEach(function(e){if(e.origemConferencia||e.isAjuste)return;if(_ehSaidaNaoReal(e))return;var dt=new Date(e.criadoEm||0);if(dt<d30)return;var nome=e.autorNome||'Desconhecido';if(!map[nome])map[nome]={nome:nome,total:0};map[nome].total+=(e.quantidade||0);});var arr=[];for(var k in map)arr.push(map[k]);arr.sort(function(a,b){return b.total-a.total;});return arr;},[entries]);
+// Ranking do Mês (só gestor/técnico, Visão Geral): MÊS DO CALENDÁRIO, conta REGISTROS (saída+entrada), fora o que não é consumo/lançamento real.
+function _rankMesDe(ym){var por={};var tot=0;entries.forEach(function(e){if((e.criadoEm||'').slice(0,7)!==ym)return;if(e.isAjuste||e.origemConferencia||e.ficticioDiv||e.divergenciaTipo==='real'||e.divergenciaTipo==='conferencia')return;if(e.tipo==='saida'&&_ehSaidaNaoReal(e))return;var k=e.autorNome||'Desconhecido';por[k]=(por[k]||0)+1;tot++;});return Object.keys(por).map(function(k){return {nome:k,total:por[k],pct:tot>0?Math.round(por[k]/tot*100):0};}).sort(function(a,b){return b.total-a.total;});}
+var mesRankAtual=todayStr().slice(0,7);var mesRankAnt=mesAnteriorStr();
+var rankFunc=useMemo(function(){return _rankMesDe(mesRankAtual);},[entries,mesRankAtual]);
+var destaqueMes=useMemo(function(){var r=_rankMesDe(mesRankAnt);if(r.length<2)return null;var u=(props.allUsers||[]).find(function(x){return x.name===r[0].nome;});return {nome:r[0].nome,total:r[0].total,pct:r[0].pct,foto:u?u.photoURL:'',cor:u?u.color:B,mes:nomeMes(mesRankAnt)};},[entries,mesRankAnt,props.allUsers]);
 
 var temaItaq=true;// identidade visual v2 agora é o padrão pra todos os municípios (Itaquitinga + Vicência)
 var kpi=[
@@ -1278,8 +1282,15 @@ return(<div style={{maxWidth:700,margin:'0 auto',padding:'16px 14px'}}>
     </div>
   </div>
 
+  {destaqueMes&&<div data-fc="vg-destaque" style={{background:'linear-gradient(135deg,#0A2D6E,#1351B4)',borderRadius:18,padding:'16px 18px',marginBottom:14,display:'flex',alignItems:'center',gap:14}}>
+    <div style={{width:54,height:54,borderRadius:'50%',padding:3,background:'linear-gradient(135deg,#FCD34D,#F59E0B)',flexShrink:0}}>{destaqueMes.foto?<img src={destaqueMes.foto} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover',border:'2px solid #fff'}}/>:<div style={{width:'100%',height:'100%',borderRadius:'50%',background:destaqueMes.cor||B,border:'2px solid #fff',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:800,fontSize:20}}>{destaqueMes.nome.charAt(0)}</div>}</div>
+    <div style={{flex:1,minWidth:0}}>
+      <div style={{fontSize:10,fontWeight:800,color:'#FCD34D',textTransform:'uppercase',letterSpacing:'.06em'}}>Destaque de {destaqueMes.mes}</div>
+      <div style={{fontSize:15,fontWeight:800,color:'#fff',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{destaqueMes.nome}</div>
+      <div style={{fontSize:11,color:'rgba(255,255,255,.75)',marginTop:1}}>{destaqueMes.total} registros · {destaqueMes.pct}% da equipe</div>
+    </div></div>}
   <div className="card" style={{marginBottom:16}}>
-    <div className="ch"><div className="ch-title"><div className="ch-accent"/><span>Ranking de Movimentacoes — Mes</span></div></div>
+    <div className="ch"><div className="ch-title"><div className="ch-accent"/><span>Ranking do Mês — {nomeMes(mesRankAtual)}</span></div></div>
     <div style={{padding:'8px 12px'}}>
       {rankFunc.length===0?<div style={{padding:'16px',color:'#94A3B8',fontSize:12,textAlign:'center'}}>Nenhuma movimentacao no periodo</div>:rankFunc.map(function(f,i){
         var medalha=i===0?'🥇':i===1?'🥈':i===2?'🥉':'';
@@ -1293,7 +1304,7 @@ return(<div style={{maxWidth:700,margin:'0 auto',padding:'16px 14px'}}>
               <div style={{width:w+'%',height:'100%',background:i<3?'#1351B4':'#94A3B8',borderRadius:3}}/>
             </div>
           </div>
-          <span style={{fontSize:12,fontWeight:800,color:i<3?'#1351B4':'#64748B',minWidth:36,textAlign:'right',flexShrink:0}}>{f.total}</span>
+          <span style={{fontSize:12,fontWeight:800,color:i<3?'#1351B4':'#64748B',minWidth:36,textAlign:'right',flexShrink:0}}>{f.total} <span style={{fontSize:10,fontWeight:600,color:'#94A3B8'}}>({f.pct}%)</span></span>
         </div>);
       })}
     </div>
@@ -15641,7 +15652,7 @@ return(
     ):(
       <div>
         {tab==='dashboard'&&<TabDashboard onIr={irDoInicio} entries={entries} medications={meds} stock={stock} user={user} plantao={plantao} isGuest={isGuest} onSolicitar={abrirSolicitarStable} onEncerrar={encerrarPlantaoStable} onSair={sairDoPlantaoStable} onSolicitarEntrada={solicitarEntradaPlantaoStable} shiftId={shiftId} onIniciar={abrirIniciarTurnoStable} allUsers={allUsers}/>}
-        {tab==='visaogeral'&&isManagerRole&&<TabVisaoGeral entries={entries} medications={meds} stock={stock} user={user}/>}
+        {tab==='visaogeral'&&isManagerRole&&<TabVisaoGeral entries={entries} medications={meds} stock={stock} user={user} allUsers={allUsers}/>}
         {tab==='comparapedido'&&isManagerRole&&temModulo(user,'comparaPedido')&&<ErrBoundary><TabComparacaoPedido/></ErrBoundary>}
         {!ro&&tab==='saida'&&<TabSaida destino={destinoSaida} onDestino={setDestinoSaida} destinos={destinosTodos.filter(function(d){return d.ativo&&(!ehSat||d.id==='emergencia');})} destinosTodos={destinosTodos} ubsLista={ubsTodas.filter(function(u){return u.ativo;})} ubsTodas={ubsTodas} ubs={ubsSaida} onUbs={setUbsSaida} podeEditarDest={temModulo(user,'destinos')&&(user.role==='gestor'||user.role==='tecnico')} user={user} medications={meds} stock={stock} entries={entries} onSave={addEntryStable} onSolicitar={addSolicitacaoStable} latest={latest} isGuest={isGuest} canMove={canMove} confirm2={confirm2} alert2={alert2}/>}
         {tab==='estoque'&&<TabEstoque key={estoqueSub} subInicial={estoqueSub} user={user} medications={meds} entries={entries} stock={stock} estoqueBruto={estoqueBruto} onSave={addEntryStable} confirm2={confirm2} alert2={alert2}/>}
