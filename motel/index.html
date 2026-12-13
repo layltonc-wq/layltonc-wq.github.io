@@ -33,8 +33,8 @@ button.p{background:var(--acc);color:#111;border-color:var(--acc);font-weight:60
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mut);font-weight:500;font-size:12px}
 td.r,th.r{text-align:right}.low{color:#ff8a8a}
-.modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
-.modal .card{width:420px;max-width:100%;max-height:92vh;overflow:auto}
+.modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:60;padding:12px}
+.modal .card{width:420px;max-width:100%;max-height:calc(92vh / var(--z,1));overflow:auto}
 .modal label{display:block;margin:8px 0 3px;color:var(--mut);font-size:12px}.modal input,.modal select{width:100%}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
 .stat .n{font-size:24px;font-weight:700}.bar{display:flex;align-items:flex-end;gap:3px;height:120px}
@@ -42,8 +42,10 @@ td.r,th.r{text-align:right}.low{color:#ff8a8a}
 @media(max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;width:100%}nav button{white-space:nowrap;padding:8px 10px}header h1{font-size:16px}main{padding:8px}header{padding:8px}.card{overflow-x:auto}.stats{grid-template-columns:1fr 1fr}}
 #demoBar{position:sticky;top:0;z-index:50;background:var(--acc);color:#111;padding:8px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:600}
 #demoBar button{background:#111;color:#fff;border:0;border-radius:6px;padding:7px 14px;cursor:pointer;font:inherit}
+#tBlk{position:fixed;inset:0;z-index:99}
+#tBub.cmp{padding:12px 14px}#tBub.cmp p{font-size:16px;margin-bottom:10px}#tBub.cmp .tn{display:none}#tBub.cmp button{padding:9px 14px;font-size:15px}
 #tHl{position:fixed;z-index:100;border-radius:10px;box-shadow:0 0 0 9999px #000b;border:3px solid var(--acc);pointer-events:none;transition:all .2s}
-#tBub{font-family:system-ui,Segoe UI,Roboto,sans-serif;position:fixed;z-index:101;left:50%;transform:translateX(-50%);width:min(560px,94vw);background:#fff;color:#111;border-radius:14px;padding:18px 20px;box-shadow:0 10px 40px #000a}
+#tBub{font-family:system-ui,Segoe UI,Roboto,sans-serif;position:fixed;z-index:101;left:0;top:0;width:min(560px,94vw);background:#fff;color:#111;border-radius:14px;padding:18px 20px;box-shadow:0 10px 40px #000a}
 #tBub h4{margin:0 0 6px;font-size:21px}#tBub p{margin:0 0 14px;font-size:18px;line-height:1.4}#tBub .tn{font-size:13px;color:#666;margin-bottom:4px}
 #tBub .r{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}#tBub button{font:inherit;font-size:17px;padding:11px 18px;border-radius:8px;border:0;cursor:pointer;background:#e6e6e6;color:#111}#tBub button.tp{background:var(--acc);font-weight:700}
 .hide{display:none}#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#000d;padding:10px 18px;border-radius:8px;z-index:99}
@@ -135,8 +137,11 @@ function monitor(){
   <div class="legend">${Object.entries(LBL).map(([k,v])=>`<span><i class="s-${k}"></i>${v}</span>`).join('')}</div></div>
   <div class="card" id="side"></div></div>`;
   tick(true)}
+let PD=0;['pointerdown','mousedown','touchstart'].forEach(e=>addEventListener(e,()=>PD=1,true));['pointerup','mouseup','touchend','pointercancel','touchcancel'].forEach(e=>addEventListener(e,()=>setTimeout(()=>PD=0,60),true));
+function guard(el){if(!el||el._g)return;el._g=1;const d=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');Object.defineProperty(el,'innerHTML',{get(){return d.get.call(this)},set(v){if(this._h!==v){this._h=v;d.set.call(this,v)}}})}
 function tick(full){
   const k=document.getElementById('kpis');if(!k)return;
+  if(PD&&!full)return;guard(k);guard(document.getElementById('rooms'));
   const c={};S.rooms.forEach(r=>c[r.status]=(c[r.status]||0)+1);
   const aberto=S.rooms.filter(r=>r.stay).reduce((s,r)=>s+calc(r).total,0);
   k.innerHTML=`<div class="card stat"><div>Ocupação</div><div class="n">${Math.round((c.ocupado||0)/S.rooms.length*100)}%</div><small>${c.ocupado||0} de ${S.rooms.length}</small></div>
@@ -151,7 +156,7 @@ function tick(full){
   side()}
 function pick(id){sel=id;tick()}
 function side(){
-  const el=document.getElementById('side');if(!el)return;
+  const el=document.getElementById('side');if(!el)return;guard(el);
   const r=S.rooms.find(x=>x.id===sel);
   if(!r){el.innerHTML='<h3>Detalhes</h3><p style="color:var(--mut)">Selecione um apartamento.</p>';return}
   const x=calc(r),st=r.stay;
@@ -378,7 +383,7 @@ function addGasto(){const v=+gv.value;if(!(v>0))return toast('Informe o valor.')
 function delGasto(id){const why=prompt('Justificativa para excluir:');if(!why)return;const g=S.gastos.find(x=>x.id===id);S.gastos=S.gastos.filter(x=>x.id!==id);log(`Excluiu gasto ${g.cat} ${R$(g.valor)}. ${why}`);save();gastos()}
 function importar(){const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=()=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.rooms)throw 0;if(confirm('Substituir TODOS os dados atuais pelo backup?')){S=d;S.gastos=S.gastos||[];save();render()}}catch{toast('Arquivo inválido.')}};r.readAsText(i.files[0])};i.click()}
 const ZK='motelcontrol.zoom',ZS=[['Letra normal',1],['Letra grande',1.25],['Letra extra grande',1.5]];
-function applyZoom(){const z=+(LS.getItem(ZK)||1);document.body.style.zoom=z;zb.textContent='A+ '+(ZS.find(x=>x[1]===z)||ZS[0])[0]}
+function applyZoom(){const z=+(LS.getItem(ZK)||1);document.body.style.zoom=z;document.documentElement.style.setProperty('--z',z);zb.textContent='A+ '+(ZS.find(x=>x[1]===z)||ZS[0])[0]}
 function zoomUI(){const z=+(LS.getItem(ZK)||1),i=ZS.findIndex(x=>x[1]===z);LS.setItem(ZK,ZS[(i+1)%ZS.length][1]);applyZoom()}
 applyZoom();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();navigator.serviceWorker&&navigator.serviceWorker.register('sw.js')}catch{}
@@ -422,22 +427,43 @@ const STEPS=[
  {t:'5. O dono',x:'Faturamento por dia, semana ou mês, com filtro de datas. Dá para exportar para o Excel.',target:()=>$q('#app .card')},
  {t:'Fim do tutorial',x:'Isso é um plantão completo. Você pode refazer quando quiser pelo botão “Tutorial” na faixa amarela.',final:1}];
 let tI=-1;
-function tEl(){let e=document.getElementById('tHl');if(!e){e=document.createElement('div');e.id='tHl';document.documentElement.appendChild(e);const b=document.createElement('div');b.id='tBub';document.documentElement.appendChild(b)}return e}
+function tEl(){if(document.getElementById('tHl'))return;['tBlk','tHl','tBub'].forEach(id=>{const e=document.createElement('div');e.id=id;document.documentElement.appendChild(e)})}
 function tStart(){closeModal();tI=-1;tNext()}
-function tStop(){tI=-2;['tHl','tBub'].forEach(i=>document.getElementById(i)?.remove())}
-function tNext(){tI++;const st=STEPS[tI];if(!st)return tStop();st.pre&&st.pre();tDraw(true)}
+function tStop(){tI=-2;['tBlk','tHl','tBub'].forEach(i=>document.getElementById(i)?.remove())}
+let tFlip=0,tMiss=0,tLast=-9;
+function tNext(){tI++;const st=STEPS[tI];if(!st)return tStop();tFlip=0;tMiss=0;st.pre&&st.pre();tDraw(true)}
+function tFlipB(){tFlip=tFlip===1?2:1;tDraw(false)}
+function tBarH(){const b=document.getElementById('demoBar');return b&&!b.classList.contains('hide')?b.getBoundingClientRect().bottom:0}
 function tDraw(first){
-  const st=STEPS[tI];if(!st||tI<0)return;tEl();const hl=document.getElementById('tHl'),b=document.getElementById('tBub');
-  const el=st.target&&st.target();
-  if(first||!b.dataset.i||+b.dataset.i!==tI){
+  const st=STEPS[tI];if(!st||tI<0)return;tEl();
+  const hl=document.getElementById('tHl'),b=document.getElementById('tBub'),blk=document.getElementById('tBlk');
+  const el=st.target&&st.target();const vw=innerWidth,vh=innerHeight,bar=tBarH();
+  if(!b.dataset.i||+b.dataset.i!==tI){
     b.dataset.i=tI;
-    b.innerHTML=`<div class="tn">Passo ${tI+1} de ${STEPS.length}</div><h4>${st.t}</h4><p>${st.x}</p><div class="r">
-    <button onclick="tStop()">Sair</button>${st.final?'<button class="tp" onclick="tStart()">Refazer</button><button class="tp" onclick="tStop()">Fechar</button>':st.click?'<button onclick="tDo()">Fazer por mim</button>':'<button class="tp" onclick="tNext()">Próximo</button>'}</div>`}
-  if(el){const r=el.getBoundingClientRect();hl.style.display='block';
-    hl.style.left=(r.left-6)+'px';hl.style.top=(r.top-6)+'px';hl.style.width=(r.width+12)+'px';hl.style.height=(r.height+12)+'px';
-    const low=r.top+r.height/2>innerHeight*.5;b.style.top=low?'70px':'auto';b.style.bottom=low?'auto':'20px';
-    if(first&&(r.top<0||r.bottom>innerHeight))el.scrollIntoView({block:'center'})}
-  else{hl.style.display='none';hl.style.boxShadow='0 0 0 9999px #000b';b.style.top='auto';b.style.bottom='20px'}}
+    b.innerHTML=`<div class="tn">Passo ${tI+1} de ${STEPS.length}</div><h4>${st.t}</h4><p>${st.x}</p><p id="tLost" class="hide" style="color:#a33">Não achou o botão? Tudo bem: recomece a demonstração.</p><div class="r">
+    <button onclick="tStop()">Sair</button><button onclick="tFlipB()" title="Mudar o balão de lugar">↕ Mover</button><button id="tRe" class="hide" onclick="LS.removeItem(KEY);location.reload()">Recomeçar</button>${st.final?'<button class="tp" onclick="tStart()">Refazer</button><button class="tp" onclick="tStop()">Fechar</button>':st.click?'<button onclick="tDo()">Fazer por mim</button>':'<button class="tp" onclick="tNext()">Próximo</button>'}</div>`}
+  b.classList.toggle('cmp',vh<650||vw<500);
+  if(!el){tMiss++;hl.style.display='none';blk.style.clipPath='none';
+    if(tMiss>12&&st.target){document.getElementById('tLost')?.classList.remove('hide');document.getElementById('tRe')?.classList.remove('hide')}
+    b.style.left=Math.max(8,(vw-b.offsetWidth)/2)+'px';b.style.top=Math.max(bar+8,(vh-b.offsetHeight)/2)+'px';b.style.transform='none';return}
+  tMiss=0;document.getElementById('tLost')?.classList.add('hide');document.getElementById('tRe')?.classList.add('hide');
+  let r=el.getBoundingClientRect();
+  if(r.left<4||r.right>vw-4){el.scrollIntoView({block:'nearest',inline:'center'});r=el.getBoundingClientRect()}
+  // traz o botão para uma área visível, fora da faixa amarela
+  if(r.height<vh-bar-60&&(r.top<bar+12||r.bottom>vh-12)&&!el.closest('.modal')){window.scrollBy(0,r.top-bar-90);r=el.getBoundingClientRect()}
+  else if(r.height>=vh-bar-60&&!el.closest('.modal')&&(r.top<bar+4||r.top>vh*.4)){window.scrollBy(0,r.top-bar-10);r=el.getBoundingClientRect()}
+  const pad=6;hl.style.display='block';
+  hl.style.left=(r.left-pad)+'px';hl.style.top=(r.top-pad)+'px';hl.style.width=(r.width+2*pad)+'px';hl.style.height=(r.height+2*pad)+'px';
+  const x1=r.left-pad,y1=r.top-pad,x2=r.right+pad,y2=r.bottom+pad;
+  blk.style.clipPath=`polygon(evenodd,0 0,${vw}px 0,${vw}px ${vh}px,0 ${vh}px,0 0,${x1}px ${y1}px,${x2}px ${y1}px,${x2}px ${y2}px,${x1}px ${y2}px,${x1}px ${y1}px)`;
+  // escolhe um lugar para o balão que não cubra o botão
+  const bw=b.offsetWidth,bh=b.offsetHeight,m=16,cx=Math.min(Math.max((vw-bw)/2,8),vw-bw-8),sy=Math.min(Math.max(r.top,bar+8),vh-bh-8);
+  const C=[{top:vh-bh-14,left:cx,ok:y2+m<=vh-bh-14},{top:bar+8,left:cx,ok:y1-m>=bar+8+bh},
+           {top:sy,left:Math.max(8,x1-bw-m),ok:x1-bw-m>=8},{top:sy,left:x2+m,ok:x2+m+bw<=vw-8}];
+  let pick=C.find(c=>c.ok);
+  if(tFlip)pick=C[tFlip===1?1:0];
+  if(!pick)pick=(y1-bar)>(vh-y2)?C[1]:C[0];
+  b.style.transform='none';b.style.left=pick.left+'px';b.style.top=pick.top+'px';b.style.bottom='auto'}
 function tDo(){const st=STEPS[tI],el=st&&st.target&&st.target();if(el)el.click();else toast('Toque no botão que o balão indica.')}
 document.addEventListener('click',e=>{const st=STEPS[tI];if(!st||!st.click)return;const el=st.target();if(el&&el.contains(e.target)){const me=tI;setTimeout(()=>{if(tI===me)tNext()},450)}},true);
 setInterval(()=>{if(tI>=0)tDraw(false)},200);
