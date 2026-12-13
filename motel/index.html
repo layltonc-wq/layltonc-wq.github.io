@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MotelControl</title>
+<style>
+:root{--bg:#14161c;--card:#1d212b;--line:#2b3140;--tx:#e8eaf0;--mut:#8b93a7;--free:#2e7d4f;--busy:#d64545;--clean:#b8a21c;--resv:#7a6aa8;--mnt:#4a7fb5;--acc:#e0a33a}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;align-items:center;gap:16px;padding:10px 16px;background:#0e1015;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:18px;margin:0;color:var(--acc)}nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:var(--mut);padding:8px 14px;border-radius:6px;cursor:pointer;font-size:14px}
+nav button.on{background:var(--card);color:var(--tx)}
+.sp{flex:1}.pill{background:var(--card);padding:6px 10px;border-radius:20px;font-size:12px;color:var(--mut)}
+main{padding:16px;max-width:1400px;margin:auto}
+.grid{display:grid;grid-template-columns:1fr 360px;gap:16px}@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px}
+.room{border-radius:8px;padding:8px 6px;text-align:center;cursor:pointer;border:2px solid transparent;color:#fff;min-height:64px}
+.room b{display:block;font-size:16px}.room small{display:block;font-size:11px;opacity:.9}
+.room.sel{border-color:#fff}.s-livre{background:var(--free)}.s-ocupado{background:var(--busy)}.s-arrumando{background:var(--clean);color:#111}
+.s-reservado{background:var(--resv)}.s-manutencao{background:var(--mnt)}.room.over{animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 3px #fff8}}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--mut)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0}.kv span:nth-child(odd){color:var(--mut)}.kv span:nth-child(even){text-align:right}
+.big{font-size:22px;font-weight:700;color:var(--acc)}
+button.b,select,input{font:inherit;color:var(--tx);background:#262b38;border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+button.b{cursor:pointer}button.b:hover:not(:disabled){background:#313848}button.b:disabled{opacity:.35;cursor:default}
+button.p{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}button.d{background:#5a2323}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mut);font-weight:500;font-size:12px}
+td.r,th.r{text-align:right}.low{color:#ff8a8a}
+.modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
+.modal .card{width:420px;max-width:100%;max-height:92vh;overflow:auto}
+.modal label{display:block;margin:8px 0 3px;color:var(--mut);font-size:12px}.modal input,.modal select{width:100%}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat .n{font-size:24px;font-weight:700}.bar{display:flex;align-items:flex-end;gap:3px;height:120px}
+.bar div{flex:1;background:var(--acc);border-radius:3px 3px 0 0;position:relative;min-height:2px}.bar div span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}
+.hide{display:none}#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#000d;padding:10px 18px;border-radius:8px;z-index:99}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏨 MotelControl</h1>
+  <nav id="nav"></nav><div class="sp"></div>
+  <span class="pill" id="turnoPill"></span><span class="pill" id="clock"></span>
+</header>
+<main id="app"></main>
+<div id="toast" class="hide"></div>
+
+<script>
+/* ============ ESTADO ============ */
+const KEY='motelcontrol.v1';
+const R$=v=>(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const pad=n=>String(n).padStart(2,'0');
+const fmtDur=ms=>{ms=Math.max(0,ms);const m=Math.floor(ms/60000);return pad(Math.floor(m/60))+':'+pad(m%60)};
+const fmtDT=t=>new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const PERIODOS={'2h':2,'3h':3,'6h':6,'12h':12,'pernoite':12};
+
+function seed(){
+  const ids=[];for(let i=1;i<=23;i++)ids.push(pad(i).padStart(3,'0'));ids.push('030');
+  for(let i=101;i<=123;i++)ids.push(String(i));ids.push('130');
+  const tipoDe=id=>{const n=+id;if(n<=10)return'Standard';if(n<100)return'Luxo';if(n<=115)return'Hidro';return'Master'};
+  return{
+    cfg:{tolerancia:10,fimSemanaPct:20,nome:'Motel Adventure'},
+    tipos:{
+      Standard:{'2h':60,'3h':80,'6h':120,'12h':160,'pernoite':140,extra:25},
+      Luxo:{'2h':80,'3h':105,'6h':150,'12h':200,'pernoite':180,extra:30},
+      Hidro:{'2h':110,'3h':140,'6h':190,'12h':250,'pernoite':230,extra:40},
+      Master:{'2h':150,'3h':190,'6h':260,'12h':340,'pernoite':310,extra:55}},
+    rooms:ids.map(id=>({id,tipo:tipoDe(id),status:'livre',stay:null,limpezaIni:null})),
+    estoque:[
+      {cod:'101',desc:'Água mineral',preco:5,qtd:60,min:20,custo:1.2},
+      {cod:'102',desc:'Refrigerante lata',preco:8,qtd:48,min:20,custo:2.8},
+      {cod:'103',desc:'Cerveja long neck',preco:14,qtd:36,min:15,custo:6},
+      {cod:'104',desc:'Energético',preco:16,qtd:20,min:10,custo:7},
+      {cod:'105',desc:'Espumante',preco:90,qtd:8,min:4,custo:42},
+      {cod:'201',desc:'Preservativo',preco:6,qtd:80,min:30,custo:1.5},
+      {cod:'202',desc:'Kit higiene',preco:10,qtd:25,min:10,custo:3},
+      {cod:'301',desc:'Porção batata',preco:35,qtd:15,min:5,custo:12},
+      {cod:'302',desc:'Chocolate',preco:9,qtd:30,min:10,custo:3.5}],
+    hist:[],caixa:{turno:null,sangrias:[],turnos:[]},log:[],users:[{nome:'Recepção',papel:'recepcao'}]};
+}
+let S=load();function load(){try{return JSON.parse(localStorage.getItem(KEY))||seed()}catch{return seed()}}
+function save(){localStorage.setItem(KEY,JSON.stringify(S))}
+function log(a){S.log.unshift({t:Date.now(),a});S.log=S.log.slice(0,500)}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),2400)}
+
+/* ============ REGRAS ============ */
+const fimSemana=t=>[0,5,6].includes(new Date(t).getDay());
+function tarifaBase(room,periodo,t){
+  const tb=S.tipos[room.tipo];let v=tb[periodo];
+  if(fimSemana(t))v*=1+S.cfg.fimSemanaPct/100;return Math.round(v*100)/100}
+function calc(room,agora=Date.now()){
+  const st=room.stay;if(!st)return null;
+  const dur=agora-st.entrada,horas=PERIODOS[st.periodo];
+  const exced=dur-horas*3600000-S.cfg.tolerancia*60000;
+  const extraH=exced>0?Math.ceil(exced/3600000):0;
+  const hosp=st.base+extraH*S.tipos[room.tipo].extra*(fimSemana(st.entrada)?1+S.cfg.fimSemanaPct/100:1);
+  const cons=st.itens.reduce((s,i)=>s+i.qtd*i.vu,0);
+  const desc=st.desconto||0;
+  return{dur,extraH,hosp,cons,desc,total:Math.max(0,hosp+cons-desc),vencido:dur>horas*3600000,pago:(st.pagamentos||[]).reduce((s,p)=>s+p.valor,0)}}
+
+/* ============ UI BASE ============ */
+let tab='monitor',sel=null;
+const TABS=[['monitor','Monitor'],['caixa','Caixa'],['estoque','Estoque'],['cadastros','Cadastros'],['relatorios','Relatórios'],['auditoria','Auditoria']];
+function renderNav(){nav.innerHTML=TABS.map(([k,l])=>`<button class="${k===tab?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+  const t=S.caixa.turno;turnoPill.textContent=t?`Turno aberto · ${t.operador}`:'Caixa fechado'}
+function go(t){tab=t;render()}
+function render(){renderNav();({monitor,caixa,estoque,cadastros,relatorios,auditoria})[tab]();}
+setInterval(()=>{clock.textContent=new Date().toLocaleTimeString('pt-BR');if(tab==='monitor'&&!document.querySelector('.modal'))tick()},1000);
+
+function modal(html){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card">${html}</div>`;
+  m.onclick=e=>{if(e.target===m)m.remove()};document.body.appendChild(m);return m}
+const closeModal=()=>document.querySelector('.modal')?.remove();
+
+/* ============ MONITOR ============ */
+const LBL={livre:'Livre',ocupado:'Ocupado',arrumando:'Arrumando',reservado:'Reservado',manutencao:'Manutenção'};
+function monitor(){
+  app.innerHTML=`<div class="stats" id="kpis"></div><div class="grid"><div class="card"><h3>Apartamentos</h3><div class="rooms" id="rooms"></div>
+  <div class="legend">${Object.entries(LBL).map(([k,v])=>`<span><i class="s-${k}"></i>${v}</span>`).join('')}</div></div>
+  <div class="card" id="side"></div></div>`;
+  tick(true)}
+function tick(full){
+  const k=document.getElementById('kpis');if(!k)return;
+  const c={};S.rooms.forEach(r=>c[r.status]=(c[r.status]||0)+1);
+  const aberto=S.rooms.filter(r=>r.stay).reduce((s,r)=>s+calc(r).total,0);
+  k.innerHTML=`<div class="card stat"><div>Ocupação</div><div class="n">${Math.round((c.ocupado||0)/S.rooms.length*100)}%</div><small>${c.ocupado||0} de ${S.rooms.length}</small></div>
+  <div class="card stat"><div>Livres</div><div class="n">${c.livre||0}</div></div>
+  <div class="card stat"><div>Arrumando</div><div class="n">${c.arrumando||0}</div></div>
+  <div class="card stat"><div>Em aberto agora</div><div class="n">${R$(aberto)}</div></div>`;
+  rooms.innerHTML=S.rooms.map(r=>{
+    let sub=LBL[r.status],over='';
+    if(r.stay){const x=calc(r);sub=fmtDur(x.dur);if(x.vencido)over=' over'}
+    else if(r.status==='arrumando'&&r.limpezaIni)sub='🧹 '+fmtDur(Date.now()-r.limpezaIni);
+    return`<div class="room s-${r.status}${r.id===sel?' sel':''}${over}" onclick="pick('${r.id}')"><b>${r.id}</b><small>${sub}</small><small>${r.tipo}</small></div>`}).join('');
+  side()}
+function pick(id){sel=id;tick()}
+function side(){
+  const el=document.getElementById('side');if(!el)return;
+  const r=S.rooms.find(x=>x.id===sel);
+  if(!r){el.innerHTML='<h3>Detalhes</h3><p style="color:var(--mut)">Selecione um apartamento.</p>';return}
+  const x=calc(r),st=r.stay;
+  let h=`<h3>Apto ${r.id} · ${r.tipo} · ${LBL[r.status]}</h3>`;
+  if(st){h+=`<div class="kv"><span>Entrada</span><span>${fmtDT(st.entrada)}</span><span>Período</span><span>${st.periodo}</span>
+    <span>Tempo</span><span>${fmtDur(x.dur)}${x.extraH?` <b class="low">(+${x.extraH}h)</b>`:''}</span><span>Veículo</span><span>${st.placa||'—'}</span>
+    <span>Hospedagem</span><span>${R$(x.hosp)}</span><span>Consumo</span><span>${R$(x.cons)}</span>${x.desc?`<span>Desconto</span><span>-${R$(x.desc)}</span>`:''}
+    <span>Pago</span><span>${R$(x.pago)}</span></div><div class="big">Total ${R$(x.total)}</div>
+    <table style="margin-top:8px"><tr><th>Item</th><th class="r">Qtd</th><th class="r">Total</th><th></th></tr>
+    ${st.itens.map((i,n)=>`<tr><td>${i.desc}</td><td class="r">${i.qtd}</td><td class="r">${R$(i.qtd*i.vu)}</td><td><button class="b" style="padding:2px 7px" onclick="delItem('${r.id}',${n})">✕</button></td></tr>`).join('')||'<tr><td colspan=4 style="color:var(--mut)">Sem consumo</td></tr>'}</table>
+    <div class="btns"><button class="b" onclick="addItem('${r.id}')">+ Consumo</button><button class="b" onclick="desconto('${r.id}')">Desconto</button>
+    <button class="b p" onclick="fechar('${r.id}')" ${x.pago>=x.total&&x.pago>0?'disabled':''}>Fechar conta</button>
+    <button class="b" onclick="encerrar('${r.id}')" ${x.pago>=x.total&&x.pago>0?'':'disabled'}>Encerrar</button>
+    <button class="b" onclick="recibo('${r.id}')">Recibo</button><button class="b" onclick="mudar('${r.id}')">Mudar apto.</button>
+    <button class="b d" onclick="cancelar('${r.id}')">Cancelar entrada</button></div>`}
+  else{h+=`<div class="btns">
+    <button class="b p" onclick="entrada('${r.id}')" ${r.status==='livre'||r.status==='reservado'?'':'disabled'}>Entrada</button>
+    <button class="b" onclick="liberar('${r.id}')" ${r.status==='arrumando'?'':'disabled'}>Liberar apto.</button>
+    <button class="b" onclick="setStatus('${r.id}','reservado')" ${r.status==='livre'?'':'disabled'}>Reservar</button>
+    <button class="b" onclick="setStatus('${r.id}','manutencao')" ${['livre','arrumando'].includes(r.status)?'':'disabled'}>Manutenção</button>
+    <button class="b" onclick="setStatus('${r.id}','livre')" ${['reservado','manutencao'].includes(r.status)?'':'disabled'}>Voltar a livre</button></div>`}
+  el.innerHTML=h}
+function setStatus(id,s){const r=S.rooms.find(x=>x.id===id);r.status=s;log(`Apto ${id} → ${LBL[s]}`);save();tick()}
+function entrada(id){
+  if(!S.caixa.turno)return toast('Abra o turno do caixa primeiro (aba Caixa).');
+  const r=S.rooms.find(x=>x.id===id);const now=Date.now();
+  const m=modal(`<h3>Entrada · Apto ${id} (${r.tipo})</h3><label>Período</label><select id="per">${Object.keys(PERIODOS).map(p=>`<option value="${p}">${p} — ${R$(tarifaBase(r,p,now))}</option>`).join('')}</select>
+  <label>Placa do veículo</label><input id="placa" maxlength="8" placeholder="ABC1D23" style="text-transform:uppercase">
+  <p style="color:var(--mut)">${fimSemana(now)?`Tarifa de fim de semana (+${S.cfg.fimSemanaPct}%) aplicada.`:'Tarifa de dia útil.'}</p>
+  <div class="row"><button class="b p" id="ok">Confirmar</button><button class="b" onclick="closeModal()">Cancelar</button></div>`);
+  m.querySelector('#ok').onclick=()=>{const p=m.querySelector('#per').value;
+    r.stay={entrada:now,periodo:p,base:tarifaBase(r,p,now),placa:m.querySelector('#placa').value.toUpperCase(),itens:[],pagamentos:[],desconto:0,turno:S.caixa.turno.id};
+    r.status='ocupado';log(`Entrada apto ${id} (${p})`);save();m.remove();tick()}}
+function addItem(id){
+  const r=S.rooms.find(x=>x.id===id);
+  const m=modal(`<h3>Lançar consumo · Apto ${id}</h3><label>Item</label><select id="it">${S.estoque.map(i=>`<option value="${i.cod}" ${i.qtd<=0?'disabled':''}>${i.desc} — ${R$(i.preco)} (est. ${i.qtd})</option>`).join('')}</select>
+  <label>Quantidade</label><input id="q" type="number" min="1" value="1"><div class="row" style="margin-top:12px"><button class="b p" id="ok">Lançar</button><button class="b" onclick="closeModal()">Cancelar</button></div>`);
+  m.querySelector('#ok').onclick=()=>{const it=S.estoque.find(i=>i.cod===m.querySelector('#it').value),q=+m.querySelector('#q').value;
+    if(q<1||q>it.qtd)return toast('Quantidade inválida ou sem estoque.');
+    it.qtd-=q;const ex=r.stay.itens.find(i=>i.cod===it.cod);ex?ex.qtd+=q:r.stay.itens.push({cod:it.cod,desc:it.desc,qtd:q,vu:it.preco});
+    r.stay.pagamentos=[];log(`Consumo apto ${id}: ${q}x ${it.desc}`);save();m.remove();tick()}}
+function delItem(id,n){const r=S.rooms.find(x=>x.id===id),i=r.stay.itens[n];
+  const why=prompt(`Justificativa para remover ${i.desc}:`);if(!why)return;
+  S.estoque.find(e=>e.cod===i.cod).qtd+=i.qtd;r.stay.itens.splice(n,1);r.stay.pagamentos=[];log(`Removeu ${i.qtd}x ${i.desc} do apto ${id}. Motivo: ${why}`);save();tick()}
+function desconto(id){const r=S.rooms.find(x=>x.id===id);const v=+prompt('Valor do desconto (R$):','0');if(!(v>=0))return;
+  const why=v?prompt('Justificativa:'):'';if(v&&!why)return;r.stay.desconto=v;r.stay.pagamentos=[];log(`Desconto ${R$(v)} apto ${id}. ${why}`);save();tick()}
+function fechar(id){
+  const r=S.rooms.find(x=>x.id===id),x=calc(r);
+  const m=modal(`<h3>Fechar conta · Apto ${id}</h3><div class="big">${R$(x.total)}</div><p style="color:var(--mut)">Divida entre as formas de pagamento.</p>
+  <label>Dinheiro</label><input id="p1" type="number" step="0.01" value="0"><label>PIX</label><input id="p2" type="number" step="0.01" value="${x.total}">
+  <label>Cartão crédito</label><input id="p3" type="number" step="0.01" value="0"><label>Cartão débito</label><input id="p4" type="number" step="0.01" value="0">
+  <p id="troco" style="color:var(--acc)"></p><div class="row"><button class="b p" id="ok">Receber</button><button class="b" onclick="closeModal()">Cancelar</button></div>`);
+  const ins=[1,2,3,4].map(n=>m.querySelector('#p'+n));
+  const upd=()=>{const s=ins.reduce((a,i)=>a+(+i.value||0),0),d=s-x.total;m.querySelector('#troco').textContent=d>0?`Troco: ${R$(d)}`:d<0?`Faltam ${R$(-d)}`:'Valor exato ✔'};
+  ins.forEach(i=>i.oninput=upd);upd();
+  m.querySelector('#ok').onclick=()=>{const v=ins.map(i=>+i.value||0),s=v.reduce((a,b)=>a+b,0);
+    if(s<x.total-0.005)return toast('Valor insuficiente.');
+    let troco=s-x.total;if(troco>v[0]+0.005)return toast('Troco só pode sair do dinheiro.');
+    const nome=['dinheiro','pix','credito','debito'];r.stay.pagamentos=[];
+    v.forEach((val,i)=>{if(val>0)r.stay.pagamentos.push({forma:nome[i],valor:+(val-(i===0?troco:0)).toFixed(2)})});
+    r.stay.pagamentos=r.stay.pagamentos.filter(p=>p.valor>0);
+    log(`Conta paga apto ${id}: ${R$(x.total)}`);save();m.remove();tick()}}
+function encerrar(id){
+  const r=S.rooms.find(x=>x.id===id),x=calc(r),st=r.stay,now=Date.now();
+  S.hist.push({apto:id,tipo:r.tipo,entrada:st.entrada,saida:now,periodo:st.periodo,placa:st.placa,hosp:x.hosp,cons:x.cons,desc:x.desc,total:x.total,
+    pagamentos:st.pagamentos,itens:st.itens,turno:st.turno,custo:st.itens.reduce((s,i)=>s+i.qtd*((S.estoque.find(e=>e.cod===i.cod)||{}).custo||0),0)});
+  r.stay=null;r.status='arrumando';r.limpezaIni=now;log(`Encerrou apto ${id}: ${R$(x.total)}`);save();tick()}
+function liberar(id){const r=S.rooms.find(x=>x.id===id),ini=r.limpezaIni;
+  const nome=prompt('Camareira responsável (opcional):','')||'—';
+  S.hist.push({limpeza:true,apto:id,ini,fim:Date.now(),camareira:nome});r.status='livre';r.limpezaIni=null;log(`Liberou apto ${id} (${nome})`);save();tick()}
+function cancelar(id){const why=prompt('Justificativa do cancelamento da entrada:');if(!why)return;
+  const r=S.rooms.find(x=>x.id===id);r.stay.itens.forEach(i=>S.estoque.find(e=>e.cod===i.cod).qtd+=i.qtd);
+  r.stay=null;r.status='livre';log(`CANCELOU entrada apto ${id}. Motivo: ${why}`);save();tick()}
+function mudar(id){const r=S.rooms.find(x=>x.id===id),livres=S.rooms.filter(x=>x.status==='livre');
+  const m=modal(`<h3>Mudar de apartamento</h3><label>Novo apto</label><select id="n">${livres.map(l=>`<option>${l.id}</option>`).join('')}</select>
+  <p style="color:var(--mut)">O tempo e o consumo acompanham a hospedagem. O apto atual vai para limpeza.</p><div class="row"><button class="b p" id="ok">Mudar</button><button class="b" onclick="closeModal()">Cancelar</button></div>`);
+  m.querySelector('#ok').onclick=()=>{const n=S.rooms.find(x=>x.id===m.querySelector('#n').value);if(!n)return;
+    n.stay=r.stay;n.status='ocupado';r.stay=null;r.status='arrumando';r.limpezaIni=Date.now();sel=n.id;log(`Mudança ${id} → ${n.id}`);save();m.remove();tick()}}
+function recibo(id){const r=S.rooms.find(x=>x.id===id),x=calc(r),st=r.stay,w=window.open('','_blank','width=380,height=600');
+  w.document.write(`<pre style="font:13px monospace">${S.cfg.nome}\n${new Date().toLocaleString('pt-BR')}\nApto ${id} (${r.tipo})\nEntrada: ${fmtDT(st.entrada)}\nPeríodo: ${st.periodo}  Placa: ${st.placa||'-'}\n--------------------------------\nHospedagem ........ ${R$(x.hosp)}\n${st.itens.map(i=>`${i.qtd}x ${i.desc} ... ${R$(i.qtd*i.vu)}`).join('\n')}\n${x.desc?`Desconto ......... -${R$(x.desc)}\n`:''}--------------------------------\nTOTAL ............. ${R$(x.total)}\n${(st.pagamentos||[]).map(p=>`${p.forma}: ${R$(p.valor)}`).join('\n')}\n\nObrigado pela preferência!</pre>`);w.print()}
+
+/* ============ CAIXA ============ */
+function caixa(){
+  const t=S.caixa.turno;
+  const vendas=t?S.hist.filter(h=>!h.limpeza&&h.turno===t.id):[];
+  const porForma={dinheiro:0,pix:0,credito:0,debito:0};vendas.forEach(h=>h.pagamentos.forEach(p=>porForma[p.forma]+=p.valor));
+  const sang=t?S.caixa.sangrias.filter(s=>s.turno===t.id).reduce((a,s)=>a+s.valor,0):0;
+  const esperado=t?t.fundo+porForma.dinheiro-sang:0;
+  app.innerHTML=`<div class="grid"><div class="card"><h3>Turno</h3>${t?`
+    <div class="kv"><span>Operador</span><span>${t.operador}</span><span>Abertura</span><span>${fmtDT(t.ini)}</span><span>Fundo de caixa</span><span>${R$(t.fundo)}</span>
+    <span>Estadias fechadas</span><span>${vendas.length}</span><span>Faturamento</span><span>${R$(vendas.reduce((s,h)=>s+h.total,0))}</span></div>
+    <table><tr><th>Forma</th><th class="r">Valor</th></tr>${Object.entries(porForma).map(([k,v])=>`<tr><td>${k}</td><td class="r">${R$(v)}</td></tr>`).join('')}
+    <tr><td>Sangrias</td><td class="r">-${R$(sang)}</td></tr><tr><td><b>Dinheiro esperado na gaveta</b></td><td class="r"><b>${R$(esperado)}</b></td></tr></table>
+    <div class="row" style="margin-top:12px"><button class="b" onclick="sangria()">Sangria</button><button class="b p" onclick="fecharTurno(${esperado})">Fechar turno</button></div>`:
+    `<p>Nenhum turno aberto.</p><button class="b p" onclick="abrirTurno()">Abrir turno</button>`}</div>
+    <div class="card"><h3>Turnos anteriores</h3><table><tr><th>Operador</th><th>Período</th><th class="r">Diferença</th></tr>
+    ${S.caixa.turnos.slice().reverse().slice(0,15).map(x=>`<tr><td>${x.operador}</td><td>${fmtDT(x.ini)}–${fmtDT(x.fim)}</td><td class="r ${Math.abs(x.dif)>0.005?'low':''}">${R$(x.dif)}</td></tr>`).join('')||'<tr><td colspan=3 style="color:var(--mut)">—</td></tr>'}</table></div></div>`}
+function abrirTurno(){const op=prompt('Operador:','Recepção');if(!op)return;const f=+prompt('Fundo de caixa (R$):','100');
+  S.caixa.turno={id:Date.now(),operador:op,fundo:f||0,ini:Date.now()};log(`Abriu turno (${op})`);save();render()}
+function sangria(){const v=+prompt('Valor da sangria (R$):');if(!(v>0))return;const why=prompt('Motivo:')||'';
+  S.caixa.sangrias.push({turno:S.caixa.turno.id,valor:v,t:Date.now(),why});log(`Sangria ${R$(v)} ${why}`);save();render()}
+function fecharTurno(esp){if(S.rooms.some(r=>r.stay&&r.stay.turno===S.caixa.turno.id)&&!confirm('Há hospedagens abertas. Fechar o turno mesmo assim?'))return;
+  const c=+prompt(`Dinheiro contado na gaveta (esperado ${R$(esp)}):`);if(isNaN(c))return;
+  const t=S.caixa.turno;S.caixa.turnos.push({...t,fim:Date.now(),contado:c,dif:c-esp});log(`Fechou turno. Diferença ${R$(c-esp)}`);S.caixa.turno=null;save();render()}
+
+/* ============ ESTOQUE ============ */
+function estoque(){
+  app.innerHTML=`<div class="card"><div class="row"><h3 style="margin:0">Itens do estoque</h3><div class="sp"></div><button class="b p" onclick="itemForm()">+ Novo item</button></div>
+  <table><tr><th>Cód.</th><th>Descrição</th><th class="r">Preço</th><th class="r">Custo</th><th class="r">Qtd</th><th class="r">Mín.</th><th></th></tr>
+  ${S.estoque.map(i=>`<tr><td>${i.cod}</td><td>${i.desc}</td><td class="r">${R$(i.preco)}</td><td class="r">${R$(i.custo)}</td><td class="r ${i.qtd<=i.min?'low':''}">${i.qtd}${i.qtd<=i.min?' ⚠':''}</td><td class="r">${i.min}</td>
+  <td class="r"><button class="b" onclick="entradaEst('${i.cod}')">+ Entrada</button> <button class="b" onclick="itemForm('${i.cod}')">Editar</button></td></tr>`).join('')}</table></div>`}
+function entradaEst(c){const i=S.estoque.find(x=>x.cod===c),q=+prompt(`Entrada de ${i.desc} (quantidade):`);if(!(q>0))return;i.qtd+=q;log(`Entrada estoque ${q}x ${i.desc}`);save();render()}
+function itemForm(c){const i=S.estoque.find(x=>x.cod===c)||{cod:'',desc:'',preco:0,custo:0,qtd:0,min:0};
+  const m=modal(`<h3>${c?'Editar':'Novo'} item</h3>${['cod:Código','desc:Descrição','preco:Preço de venda','custo:Custo','qtd:Quantidade','min:Estoque mínimo'].map(f=>{const[k,l]=f.split(':');return`<label>${l}</label><input id="f_${k}" value="${i[k]}" ${k==='cod'&&c?'disabled':''}>`}).join('')}
+  <div class="row" style="margin-top:12px"><button class="b p" id="ok">Salvar</button><button class="b" onclick="closeModal()">Cancelar</button></div>`);
+  m.querySelector('#ok').onclick=()=>{const o={};['cod','desc','preco','custo','qtd','min'].forEach(k=>{const v=m.querySelector('#f_'+k).value;o[k]=['cod','desc'].includes(k)?v:+v});
+    if(!o.cod||!o.desc)return toast('Preencha código e descrição.');if(c)Object.assign(i,o);else{if(S.estoque.some(x=>x.cod===o.cod))return toast('Código já existe.');S.estoque.push(o)}
+    save();m.remove();render()}}
+
+/* ============ CADASTROS ============ */
+function cadastros(){
+  app.innerHTML=`<div class="grid"><div class="card"><h3>Tarifas por categoria (dia útil)</h3><table><tr><th>Categoria</th>${['2h','3h','6h','12h','pernoite','extra'].map(p=>`<th class="r">${p==='extra'?'Hora extra':p}</th>`).join('')}</tr>
+  ${Object.entries(S.tipos).map(([n,t])=>`<tr><td>${n}</td>${['2h','3h','6h','12h','pernoite','extra'].map(p=>`<td class="r"><input style="width:70px;text-align:right" value="${t[p]}" onchange="S.tipos['${n}']['${p}']=+this.value;save()"></td>`).join('')}</tr>`).join('')}</table>
+  <h3 style="margin-top:18px">Regras</h3><div class="row"><label>Tolerância (min)</label><input style="width:80px" type="number" value="${S.cfg.tolerancia}" onchange="S.cfg.tolerancia=+this.value;save()">
+  <label>Acréscimo fim de semana (sex/sáb/dom, %)</label><input style="width:80px" type="number" value="${S.cfg.fimSemanaPct}" onchange="S.cfg.fimSemanaPct=+this.value;save()"></div></div>
+  <div class="card"><h3>Apartamentos</h3><div style="max-height:420px;overflow:auto"><table><tr><th>Apto</th><th>Categoria</th></tr>
+  ${S.rooms.map(r=>`<tr><td>${r.id}</td><td><select onchange="S.rooms.find(x=>x.id==='${r.id}').tipo=this.value;save()">${Object.keys(S.tipos).map(t=>`<option ${t===r.tipo?'selected':''}>${t}</option>`).join('')}</select></td></tr>`).join('')}</table></div>
+  <div class="row" style="margin-top:12px"><button class="b" onclick="exportar()">Exportar backup</button><button class="b d" onclick="if(confirm('Apagar TODOS os dados e recomeçar?')){localStorage.removeItem(KEY);S=seed();save();render()}">Resetar dados</button></div></div></div>`}
+function exportar(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='motel-backup.json';a.click()}
+
+/* ============ RELATÓRIOS ============ */
+function relatorios(){
+  const est=S.hist.filter(h=>!h.limpeza),lim=S.hist.filter(h=>h.limpeza);
+  const dias=+(window._dias||7),desde=Date.now()-dias*864e5,E=est.filter(h=>h.saida>=desde);
+  const fat=E.reduce((s,h)=>s+h.total,0),cons=E.reduce((s,h)=>s+h.cons,0),custo=E.reduce((s,h)=>s+h.custo,0);
+  const porTipo={};E.forEach(h=>{(porTipo[h.tipo]=porTipo[h.tipo]||{n:0,v:0}).n++;porTipo[h.tipo].v+=h.total});
+  const hrs=Array(24).fill(0);E.forEach(h=>hrs[new Date(h.entrada).getHours()]++);const mx=Math.max(1,...hrs);
+  const fm={};E.forEach(h=>h.pagamentos.forEach(p=>fm[p.forma]=(fm[p.forma]||0)+p.valor));
+  const top={};E.forEach(h=>h.itens.forEach(i=>top[i.desc]=(top[i.desc]||0)+i.qtd));
+  const L=lim.filter(l=>l.fim>=desde),camar={};L.forEach(l=>{(camar[l.camareira]=camar[l.camareira]||[]).push(l.fim-l.ini)});
+  app.innerHTML=`<div class="row" style="margin-bottom:12px"><label>Período</label><select onchange="window._dias=this.value;relatorios()">${[1,7,30,90].map(d=>`<option value="${d}" ${d===dias?'selected':''}>Últimos ${d} dia(s)</option>`).join('')}</select></div>
+  <div class="stats"><div class="card stat"><div>Faturamento</div><div class="n">${R$(fat)}</div></div><div class="card stat"><div>Estadias</div><div class="n">${E.length}</div></div>
+  <div class="card stat"><div>Ticket médio</div><div class="n">${R$(E.length?fat/E.length:0)}</div></div><div class="card stat"><div>Consumo</div><div class="n">${R$(cons)}</div><small>Lucro bruto: ${R$(cons-custo)}</small></div></div>
+  <div class="grid" style="grid-template-columns:1fr 1fr"><div class="card"><h3>Entradas por hora do dia</h3><div class="bar" style="margin-bottom:22px">${hrs.map((n,h)=>`<div style="height:${n/mx*100}%" title="${n}"><span>${h}</span></div>`).join('')}</div></div>
+  <div class="card"><h3>Por categoria</h3><table>${Object.entries(porTipo).map(([k,v])=>`<tr><td>${k}</td><td class="r">${v.n} estadias</td><td class="r">${R$(v.v)}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">Sem dados ainda. Feche algumas estadias.</td></tr>'}</table></div>
+  <div class="card"><h3>Formas de pagamento</h3><table>${Object.entries(fm).map(([k,v])=>`<tr><td>${k}</td><td class="r">${R$(v)}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">—</td></tr>'}</table></div>
+  <div class="card"><h3>Itens mais vendidos</h3><table>${Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>`<tr><td>${k}</td><td class="r">${v}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">—</td></tr>'}</table></div>
+  <div class="card"><h3>Camareiras — tempo médio de limpeza</h3><table>${Object.entries(camar).map(([k,v])=>`<tr><td>${k}</td><td class="r">${v.length} aptos</td><td class="r">${fmtDur(v.reduce((a,b)=>a+b,0)/v.length)}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">—</td></tr>'}</table></div></div>`}
+
+/* ============ AUDITORIA ============ */
+function auditoria(){app.innerHTML=`<div class="card"><h3>Registro de ações (últimas 500)</h3><table>${S.log.map(l=>`<tr><td style="white-space:nowrap">${fmtDT(l.t)}</td><td>${l.a}</td></tr>`).join('')||'<tr><td>Nada ainda.</td></tr>'}</table></div>`}
+
+render();
+</script>
+</body>
+</html>
