@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0e1015">
 <title>MotelControl</title>
 <style>
 :root{--bg:#14161c;--card:#1d212b;--line:#2b3140;--tx:#e8eaf0;--mut:#8b93a7;--free:#2e7d4f;--busy:#d64545;--clean:#b8a21c;--resv:#7a6aa8;--mnt:#4a7fb5;--acc:#e0a33a}
@@ -38,6 +39,7 @@ td.r,th.r{text-align:right}.low{color:#ff8a8a}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
 .stat .n{font-size:24px;font-weight:700}.bar{display:flex;align-items:flex-end;gap:3px;height:120px}
 .bar div{flex:1;background:var(--acc);border-radius:3px 3px 0 0;position:relative;min-height:2px}.bar div span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}
+@media(max-width:700px){main{padding:8px}header{padding:8px}.card{overflow-x:auto}.stats{grid-template-columns:1fr 1fr}}
 .hide{display:none}#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#000d;padding:10px 18px;border-radius:8px;z-index:99}
 </style>
 </head>
@@ -83,7 +85,7 @@ function seed(){
       {cod:'302',desc:'Chocolate',preco:9,qtd:30,min:10,custo:3.5}],
     hist:[],caixa:{turno:null,sangrias:[],turnos:[]},log:[],users:[{nome:'Recepção',papel:'recepcao'}]};
 }
-let S=load();function load(){try{return JSON.parse(localStorage.getItem(KEY))||seed()}catch{return seed()}}
+let S=load();function load(){let d;try{d=JSON.parse(localStorage.getItem(KEY))}catch{}d=d||seed();d.gastos=d.gastos||[];return d}
 function save(){localStorage.setItem(KEY,JSON.stringify(S))}
 function log(a){S.log.unshift({t:Date.now(),a});S.log=S.log.slice(0,500)}
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),2400)}
@@ -105,12 +107,12 @@ function calc(room,agora=Date.now()){
 
 /* ============ UI BASE ============ */
 let tab='monitor',sel=null;
-const TABS=[['monitor','Monitor'],['caixa','Caixa'],['estoque','Estoque'],['cadastros','Cadastros'],['relatorios','Relatórios'],['auditoria','Auditoria']];
+const TABS=[['monitor','Monitor'],['caixa','Caixa'],['estoque','Estoque'],['cadastros','Cadastros'],['dono','Painel do Dono'],['relatorios','Relatórios'],['gastos','Gastos'],['auditoria','Auditoria']];
 function renderNav(){nav.innerHTML=TABS.map(([k,l])=>`<button class="${k===tab?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
-  const t=S.caixa.turno;turnoPill.textContent=t?`Turno aberto · ${t.operador}`:'Caixa fechado'}
+  const t=S.caixa.turno;turnoPill.textContent=t?`Plantão ${fmtKey(plantaoKey(t.ini))} · ${t.operador}`+(plantaoKey(Date.now())!==plantaoKey(t.ini)?' ⚠ passou das 7h':''):'Caixa fechado'}
 function go(t){tab=t;render()}
-function render(){renderNav();({monitor,caixa,estoque,cadastros,relatorios,auditoria})[tab]();}
-setInterval(()=>{clock.textContent=new Date().toLocaleTimeString('pt-BR');if(tab==='monitor'&&!document.querySelector('.modal'))tick()},1000);
+function render(){renderNav();({monitor,caixa,estoque,cadastros,dono,relatorios,gastos,auditoria})[tab]();}
+setInterval(()=>{clock.textContent=new Date().toLocaleTimeString('pt-BR');if(tab==='monitor'&&!document.querySelector('.modal'))tick();if(tab==='dono'&&!document.querySelector('.modal')&&++window._n%5===0)dono()},1000);window._n=0;
 
 function modal(html){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card">${html}</div>`;
   m.onclick=e=>{if(e.target===m)m.remove()};document.body.appendChild(m);return m}
@@ -218,8 +220,14 @@ function mudar(id){const r=S.rooms.find(x=>x.id===id),livres=S.rooms.filter(x=>x
   <p style="color:var(--mut)">O tempo e o consumo acompanham a hospedagem. O apto atual vai para limpeza.</p><div class="row"><button class="b p" id="ok">Mudar</button><button class="b" onclick="closeModal()">Cancelar</button></div>`);
   m.querySelector('#ok').onclick=()=>{const n=S.rooms.find(x=>x.id===m.querySelector('#n').value);if(!n)return;
     n.stay=r.stay;n.status='ocupado';r.stay=null;r.status='arrumando';r.limpezaIni=Date.now();sel=n.id;log(`Mudança ${id} → ${n.id}`);save();m.remove();tick()}}
-function recibo(id){const r=S.rooms.find(x=>x.id===id),x=calc(r),st=r.stay,w=window.open('','_blank','width=380,height=600');
-  w.document.write(`<pre style="font:13px monospace">${S.cfg.nome}\n${new Date().toLocaleString('pt-BR')}\nApto ${id} (${r.tipo})\nEntrada: ${fmtDT(st.entrada)}\nPeríodo: ${st.periodo}  Placa: ${st.placa||'-'}\n--------------------------------\nHospedagem ........ ${R$(x.hosp)}\n${st.itens.map(i=>`${i.qtd}x ${i.desc} ... ${R$(i.qtd*i.vu)}`).join('\n')}\n${x.desc?`Desconto ......... -${R$(x.desc)}\n`:''}--------------------------------\nTOTAL ............. ${R$(x.total)}\n${(st.pagamentos||[]).map(p=>`${p.forma}: ${R$(p.valor)}`).join('\n')}\n\nObrigado pela preferência!</pre>`);w.print()}
+function recibo(id){const r=S.rooms.find(x=>x.id===id),x=calc(r),st=r.stay,w=window.open('','_blank','width=380,height=640');
+  const L=(a,b)=>`<div style="display:flex;justify-content:space-between"><span>${a}</span><span>${b}</span></div>`;
+  w.document.write(`<html><head><style>@page{size:80mm auto;margin:2mm}body{width:72mm;margin:0;font:12px/1.35 monospace;color:#000}hr{border:0;border-top:1px dashed #000}.c{text-align:center}</style></head><body>
+  <div class="c"><b>${S.cfg.nome}</b><br>CUPOM NÃO FISCAL<br>${new Date().toLocaleString('pt-BR')}</div><hr>
+  Apto ${id} (${r.tipo})<br>Entrada: ${fmtDT(st.entrada)}<br>Período: ${st.periodo}${st.placa?' · '+st.placa:''}<hr>
+  ${L('Hospedagem',R$(x.hosp))}${st.itens.map(i=>L(i.qtd+'x '+i.desc,R$(i.qtd*i.vu))).join('')}${x.desc?L('Desconto','-'+R$(x.desc)):''}<hr>
+  <b>${L('TOTAL',R$(x.total))}</b>${(st.pagamentos||[]).map(p=>L(p.forma,R$(p.valor))).join('')}<hr><div class="c">Obrigado pela preferência!</div></body></html>`);
+  w.document.close();w.focus();w.print()}
 
 /* ============ CAIXA ============ */
 function caixa(){
@@ -243,13 +251,13 @@ function sangria(){const v=+prompt('Valor da sangria (R$):');if(!(v>0))return;co
   S.caixa.sangrias.push({turno:S.caixa.turno.id,valor:v,t:Date.now(),why});log(`Sangria ${R$(v)} ${why}`);save();render()}
 function fecharTurno(esp){if(S.rooms.some(r=>r.stay&&r.stay.turno===S.caixa.turno.id)&&!confirm('Há hospedagens abertas. Fechar o turno mesmo assim?'))return;
   const c=+prompt(`Dinheiro contado na gaveta (esperado ${R$(esp)}):`);if(isNaN(c))return;
-  const t=S.caixa.turno;S.caixa.turnos.push({...t,fim:Date.now(),contado:c,dif:c-esp});log(`Fechou turno. Diferença ${R$(c-esp)}`);S.caixa.turno=null;save();render()}
+  const t=S.caixa.turno;S.caixa.turnos.push({...t,fim:Date.now(),contado:c,dif:c-esp});log(`Fechou turno. Diferença ${R$(c-esp)}`);S.caixa.turno=null;save();exportar();render()}
 
 /* ============ ESTOQUE ============ */
 function estoque(){
   app.innerHTML=`<div class="card"><div class="row"><h3 style="margin:0">Itens do estoque</h3><div class="sp"></div><button class="b p" onclick="itemForm()">+ Novo item</button></div>
-  <table><tr><th>Cód.</th><th>Descrição</th><th class="r">Preço</th><th class="r">Custo</th><th class="r">Qtd</th><th class="r">Mín.</th><th></th></tr>
-  ${S.estoque.map(i=>`<tr><td>${i.cod}</td><td>${i.desc}</td><td class="r">${R$(i.preco)}</td><td class="r">${R$(i.custo)}</td><td class="r ${i.qtd<=i.min?'low':''}">${i.qtd}${i.qtd<=i.min?' ⚠':''}</td><td class="r">${i.min}</td>
+  <table><tr><th>Cód.</th><th>Descrição</th><th class="r">Preço</th><th class="r">Custo</th><th class="r">Qtd</th><th class="r">Mín.</th><th class="r">Vendidos (mês)</th><th></th></tr>
+  ${S.estoque.map(i=>`<tr><td>${i.cod}</td><td>${i.desc}</td><td class="r">${R$(i.preco)}</td><td class="r">${R$(i.custo)}</td><td class="r ${i.qtd<=i.min?'low':''}">${i.qtd}${i.qtd<=i.min?' ⚠':''}</td><td class="r">${i.min}</td><td class="r">${vendMes(i.desc)}</td>
   <td class="r"><button class="b" onclick="entradaEst('${i.cod}')">+ Entrada</button> <button class="b" onclick="itemForm('${i.cod}')">Editar</button></td></tr>`).join('')}</table></div>`}
 function entradaEst(c){const i=S.estoque.find(x=>x.cod===c),q=+prompt(`Entrada de ${i.desc} (quantidade):`);if(!(q>0))return;i.qtd+=q;log(`Entrada estoque ${q}x ${i.desc}`);save();render()}
 function itemForm(c){const i=S.estoque.find(x=>x.cod===c)||{cod:'',desc:'',preco:0,custo:0,qtd:0,min:0};
@@ -267,30 +275,99 @@ function cadastros(){
   <label>Acréscimo fim de semana (sex/sáb/dom, %)</label><input style="width:80px" type="number" value="${S.cfg.fimSemanaPct}" onchange="S.cfg.fimSemanaPct=+this.value;save()"></div></div>
   <div class="card"><h3>Apartamentos</h3><div style="max-height:420px;overflow:auto"><table><tr><th>Apto</th><th>Categoria</th></tr>
   ${S.rooms.map(r=>`<tr><td>${r.id}</td><td><select onchange="S.rooms.find(x=>x.id==='${r.id}').tipo=this.value;save()">${Object.keys(S.tipos).map(t=>`<option ${t===r.tipo?'selected':''}>${t}</option>`).join('')}</select></td></tr>`).join('')}</table></div>
-  <div class="row" style="margin-top:12px"><button class="b" onclick="exportar()">Exportar backup</button><button class="b d" onclick="if(confirm('Apagar TODOS os dados e recomeçar?')){localStorage.removeItem(KEY);S=seed();save();render()}">Resetar dados</button></div></div></div>`}
+  <div class="row" style="margin-top:12px"><button class="b" onclick="exportar()">Exportar backup</button><button class="b" onclick="importar()">Importar backup</button><button class="b d" onclick="if(confirm('Apagar TODOS os dados e recomeçar?')){localStorage.removeItem(KEY);S=seed();save();render()}">Resetar dados</button></div></div></div>`}
 function exportar(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='motel-backup.json';a.click()}
 
 /* ============ RELATÓRIOS ============ */
 function relatorios(){
-  const est=S.hist.filter(h=>!h.limpeza),lim=S.hist.filter(h=>h.limpeza);
-  const dias=+(window._dias||7),desde=Date.now()-dias*864e5,E=est.filter(h=>h.saida>=desde);
+  const f=window._rf=window._rf||{de:monthStart(),ate:plantaoKey(Date.now()),g:'dia'};
+  const E=estadias(f.de,f.ate),lim=S.hist.filter(h=>h.limpeza&&inRange(plantaoKey(h.fim),f.de,f.ate));
   const fat=E.reduce((s,h)=>s+h.total,0),cons=E.reduce((s,h)=>s+h.cons,0),custo=E.reduce((s,h)=>s+h.custo,0);
   const porTipo={};E.forEach(h=>{(porTipo[h.tipo]=porTipo[h.tipo]||{n:0,v:0}).n++;porTipo[h.tipo].v+=h.total});
   const hrs=Array(24).fill(0);E.forEach(h=>hrs[new Date(h.entrada).getHours()]++);const mx=Math.max(1,...hrs);
   const fm={};E.forEach(h=>h.pagamentos.forEach(p=>fm[p.forma]=(fm[p.forma]||0)+p.valor));
   const top={};E.forEach(h=>h.itens.forEach(i=>top[i.desc]=(top[i.desc]||0)+i.qtd));
-  const L=lim.filter(l=>l.fim>=desde),camar={};L.forEach(l=>{(camar[l.camareira]=camar[l.camareira]||[]).push(l.fim-l.ini)});
-  app.innerHTML=`<div class="row" style="margin-bottom:12px"><label>Período</label><select onchange="window._dias=this.value;relatorios()">${[1,7,30,90].map(d=>`<option value="${d}" ${d===dias?'selected':''}>Últimos ${d} dia(s)</option>`).join('')}</select></div>
+  const camar={};lim.forEach(l=>{(camar[l.camareira]=camar[l.camareira]||[]).push(l.fim-l.ini)});
+  const gk=k=>f.g==='mes'?k.slice(0,7):f.g==='semana'?weekStart(k):k;
+  const grp={};E.forEach(h=>{const k=gk(plantaoKey(h.saida));const g=grp[k]=grp[k]||{n:0,hosp:0,cons:0,total:0};g.n++;g.hosp+=h.hosp;g.cons+=h.cons;g.total+=h.total});
+  const rows=Object.keys(grp).sort();
+  const lbl=k=>f.g==='mes'?k.split('-').reverse().join('/'):f.g==='semana'?'Sem. de '+fmtKey(k):fmtKey(k);
+  window._csv=()=>{const c='Periodo;Estadias;Hospedagem;Consumo;Total\n'+rows.map(k=>[lbl(k),grp[k].n,grp[k].hosp,grp[k].cons,grp[k].total].join(';').replace(/\./g,',')).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+c],{type:'text/csv'}));a.download='relatorio.csv';a.click()};
+  app.innerHTML=`<div class="card" style="margin-bottom:12px"><div class="row"><label>De</label><input type="date" value="${f.de}" onchange="_rf.de=this.value;relatorios()">
+  <label>Até</label><input type="date" value="${f.ate}" onchange="_rf.ate=this.value;relatorios()"><label>Agrupar</label>
+  <select onchange="_rf.g=this.value;relatorios()">${[['dia','Por dia'],['semana','Por semana'],['mes','Por mês']].map(([v,l])=>`<option value="${v}" ${f.g===v?'selected':''}>${l}</option>`).join('')}</select>
+  <button class="b" onclick="_rf.de=plantaoKey(Date.now());_rf.ate=_rf.de;relatorios()">Plantão atual</button><button class="b" onclick="_rf.de=monthStart();_rf.ate=plantaoKey(Date.now());relatorios()">Mês atual</button>
+  <button class="b" onclick="_csv()">Exportar CSV</button></div><small style="color:var(--mut)">Os dias seguem o plantão: das 7h até as 7h do dia seguinte.</small></div>
   <div class="stats"><div class="card stat"><div>Faturamento</div><div class="n">${R$(fat)}</div></div><div class="card stat"><div>Estadias</div><div class="n">${E.length}</div></div>
   <div class="card stat"><div>Ticket médio</div><div class="n">${R$(E.length?fat/E.length:0)}</div></div><div class="card stat"><div>Consumo</div><div class="n">${R$(cons)}</div><small>Lucro bruto: ${R$(cons-custo)}</small></div></div>
+  <div class="card" style="margin-bottom:16px"><h3>Faturamento ${f.g==='mes'?'por mês':f.g==='semana'?'por semana':'por dia'}</h3><table><tr><th>Período</th><th class="r">Estadias</th><th class="r">Hospedagem</th><th class="r">Consumo</th><th class="r">Total</th></tr>
+  ${rows.map(k=>`<tr><td>${lbl(k)}</td><td class="r">${grp[k].n}</td><td class="r">${R$(grp[k].hosp)}</td><td class="r">${R$(grp[k].cons)}</td><td class="r"><b>${R$(grp[k].total)}</b></td></tr>`).join('')||'<tr><td colspan=5 style="color:var(--mut)">Sem dados no período.</td></tr>'}
+  ${rows.length?`<tr><td><b>Total</b></td><td class="r">${E.length}</td><td class="r">${R$(fat-cons)}</td><td class="r">${R$(cons)}</td><td class="r"><b>${R$(fat)}</b></td></tr>`:''}</table></div>
   <div class="grid" style="grid-template-columns:1fr 1fr"><div class="card"><h3>Entradas por hora do dia</h3><div class="bar" style="margin-bottom:22px">${hrs.map((n,h)=>`<div style="height:${n/mx*100}%" title="${n}"><span>${h}</span></div>`).join('')}</div></div>
-  <div class="card"><h3>Por categoria</h3><table>${Object.entries(porTipo).map(([k,v])=>`<tr><td>${k}</td><td class="r">${v.n} estadias</td><td class="r">${R$(v.v)}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">Sem dados ainda. Feche algumas estadias.</td></tr>'}</table></div>
+  <div class="card"><h3>Por categoria</h3><table>${Object.entries(porTipo).map(([k,v])=>`<tr><td>${k}</td><td class="r">${v.n} estadias</td><td class="r">${R$(v.v)}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">—</td></tr>'}</table></div>
   <div class="card"><h3>Formas de pagamento</h3><table>${Object.entries(fm).map(([k,v])=>`<tr><td>${k}</td><td class="r">${R$(v)}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">—</td></tr>'}</table></div>
   <div class="card"><h3>Itens mais vendidos</h3><table>${Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>`<tr><td>${k}</td><td class="r">${v}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">—</td></tr>'}</table></div>
   <div class="card"><h3>Camareiras — tempo médio de limpeza</h3><table>${Object.entries(camar).map(([k,v])=>`<tr><td>${k}</td><td class="r">${v.length} aptos</td><td class="r">${fmtDur(v.reduce((a,b)=>a+b,0)/v.length)}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">—</td></tr>'}</table></div></div>`}
 
 /* ============ AUDITORIA ============ */
 function auditoria(){app.innerHTML=`<div class="card"><h3>Registro de ações (últimas 500)</h3><table>${S.log.map(l=>`<tr><td style="white-space:nowrap">${fmtDT(l.t)}</td><td>${l.a}</td></tr>`).join('')||'<tr><td>Nada ainda.</td></tr>'}</table></div>`}
+
+/* ============ PLANTÃO 7h–7h, DONO, GASTOS ============ */
+const PL_H=7;
+function plantaoKey(t){const d=new Date(t-PL_H*36e5);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+const fmtKey=k=>k.split('-').reverse().join('/');
+const inRange=(k,de,ate)=>k>=de&&k<=ate;
+const estadias=(de,ate)=>S.hist.filter(h=>!h.limpeza&&inRange(plantaoKey(h.saida),de,ate));
+function monthStart(k){const d=new Date((k?+new Date(k+'T12:00'):Date.now())-PL_H*36e5);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-01'}
+function weekStart(k){const d=new Date(k+'T12:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function vendMes(desc){const m=monthStart(),a=plantaoKey(Date.now());return estadias(m,'9999').reduce((s,h)=>s+h.itens.filter(i=>i.desc===desc).reduce((x,i)=>x+i.qtd,0),0)}
+
+function dono(){
+  const hoje=plantaoKey(Date.now()),mes=monthStart(),H=estadias(hoje,hoje),M=estadias(mes,'9999');
+  const c={};S.rooms.forEach(r=>c[r.status]=(c[r.status]||0)+1);
+  const usadosPl=new Set([...S.hist.filter(h=>!h.limpeza&&plantaoKey(h.entrada)===hoje).map(h=>h.apto+h.entrada),...S.rooms.filter(r=>r.stay&&plantaoKey(r.stay.entrada)===hoje).map(r=>r.id+r.stay.entrada)]).size;
+  const fatH=H.reduce((s,h)=>s+h.total,0),fatM=M.reduce((s,h)=>s+h.total,0);
+  const gM=S.gastos.filter(g=>g.data.slice(0,7)===mes.slice(0,7)).reduce((s,g)=>s+g.valor,0);
+  const t=S.caixa.turno,pf={dinheiro:0,pix:0,credito:0,debito:0};
+  const vt=t?S.hist.filter(h=>!h.limpeza&&h.turno===t.id):[];vt.forEach(h=>h.pagamentos.forEach(p=>pf[p.forma]+=p.valor));
+  const sang=t?S.caixa.sangrias.filter(x=>x.turno===t.id).reduce((a,x)=>a+x.valor,0):0;
+  const emAberto=S.rooms.filter(r=>r.stay).reduce((s,r)=>s+calc(r).total,0);
+  const baixo=S.estoque.filter(i=>i.qtd<=i.min),valEst=S.estoque.reduce((s,i)=>s+i.qtd*i.custo,0);
+  app.innerHTML=`<p style="color:var(--mut);margin-top:0">Plantão atual: <b>${fmtKey(hoje)}</b> (7h até 7h) · atualiza sozinho</p>
+  <div class="stats"><div class="card stat"><div>Faturamento do plantão</div><div class="n">${R$(fatH)}</div><small>${H.length} estadias fechadas</small></div>
+  <div class="card stat"><div>Quartos usados no plantão</div><div class="n">${usadosPl}</div></div>
+  <div class="card stat"><div>Ocupados agora</div><div class="n">${c.ocupado||0}</div><small>${R$(emAberto)} em aberto</small></div>
+  <div class="card stat"><div>Faturamento do mês</div><div class="n">${R$(fatM)}</div></div>
+  <div class="card stat"><div>Lucro do mês</div><div class="n" style="color:${fatM-gM>=0?'#6fd08c':'#ff8a8a'}">${R$(fatM-gM)}</div><small>Gastos ${R$(gM)}</small></div></div>
+  <div class="grid" style="grid-template-columns:1fr 1fr">
+  <div class="card"><h3>Quartos agora</h3><div class="kv">${Object.entries(LBL).map(([k,v])=>`<span>${v}</span><span>${c[k]||0}</span>`).join('')}</div>
+  <h3 style="margin-top:12px">Ocupados</h3><table>${S.rooms.filter(r=>r.stay).map(r=>{const x=calc(r);return`<tr><td>${r.id}</td><td>${r.stay.periodo}</td><td>${fmtDur(x.dur)}</td><td class="r">${R$(x.total)}</td></tr>`}).join('')||'<tr><td style="color:var(--mut)">Nenhum</td></tr>'}</table>
+  <h3 style="margin-top:12px">Em limpeza</h3><table>${S.rooms.filter(r=>r.status==='arrumando').map(r=>`<tr><td>${r.id}</td><td class="r">${fmtDur(Date.now()-(r.limpezaIni||Date.now()))}</td></tr>`).join('')||'<tr><td style="color:var(--mut)">Nenhum</td></tr>'}</table></div>
+  <div class="card"><h3>Caixa em tempo real</h3>${t?`<div class="kv"><span>Operador</span><span>${t.operador}</span><span>Aberto desde</span><span>${fmtDT(t.ini)}</span><span>Fundo</span><span>${R$(t.fundo)}</span>
+  ${Object.entries(pf).map(([k,v])=>`<span>${k}</span><span>${R$(v)}</span>`).join('')}<span>Sangrias</span><span>-${R$(sang)}</span></div>
+  <div class="big">Gaveta: ${R$(t.fundo+pf.dinheiro-sang)}</div>`:'<p style="color:var(--mut)">Caixa fechado.</p>'}
+  <h3 style="margin-top:14px">Estoque</h3><div class="kv"><span>Valor em estoque (custo)</span><span>${R$(valEst)}</span><span>Itens abaixo do mínimo</span><span class="${baixo.length?'low':''}">${baixo.length}</span></div>
+  <table>${baixo.map(i=>`<tr><td>${i.desc}</td><td class="r low">${i.qtd} (mín. ${i.min})</td></tr>`).join('')}</table></div></div>`}
+
+function gastos(){
+  const m=window._gm=window._gm||plantaoKey(Date.now()).slice(0,7);
+  const G=S.gastos.filter(g=>g.data.slice(0,7)===m).sort((a,b)=>a.data<b.data?1:-1);
+  const fat=estadias(m+'-01',m+'-31').reduce((s,h)=>s+h.total,0),tot=G.reduce((s,g)=>s+g.valor,0),porCat={};
+  G.forEach(g=>porCat[g.cat]=(porCat[g.cat]||0)+g.valor);
+  const CATS=['Energia','Água','Folha / Salários','Compra de estoque','Manutenção','Lavanderia','Internet / Telefone','Impostos','Outros'];
+  app.innerHTML=`<div class="card" style="margin-bottom:12px"><div class="row"><label>Mês</label><input type="month" value="${m}" onchange="_gm=this.value;gastos()"></div></div>
+  <div class="stats"><div class="card stat"><div>Faturamento</div><div class="n">${R$(fat)}</div></div><div class="card stat"><div>Gastos</div><div class="n">${R$(tot)}</div></div>
+  <div class="card stat"><div>Lucro</div><div class="n" style="color:${fat-tot>=0?'#6fd08c':'#ff8a8a'}">${R$(fat-tot)}</div><small>Margem ${fat?Math.round((fat-tot)/fat*100):0}%</small></div></div>
+  <div class="grid"><div class="card"><h3>Lançamentos</h3><table><tr><th>Data</th><th>Categoria</th><th>Descrição</th><th class="r">Valor</th><th></th></tr>
+  ${G.map(g=>`<tr><td>${g.data.split('-').reverse().join('/')}</td><td>${g.cat}</td><td>${g.desc||''}</td><td class="r">${R$(g.valor)}</td><td><button class="b" style="padding:2px 7px" onclick="delGasto(${g.id})">✕</button></td></tr>`).join('')||'<tr><td colspan=5 style="color:var(--mut)">Nenhum gasto neste mês.</td></tr>'}</table>
+  <h3 style="margin-top:14px">Por categoria</h3><table>${Object.entries(porCat).map(([k,v])=>`<tr><td>${k}</td><td class="r">${R$(v)}</td><td class="r">${Math.round(v/tot*100)}%</td></tr>`).join('')}</table></div>
+  <div class="card"><h3>Novo gasto</h3><div class="modal-form" style="display:grid;gap:8px"><input id="gd" type="date" value="${plantaoKey(Date.now())}"><select id="gc">${CATS.map(c=>`<option>${c}</option>`).join('')}</select>
+  <input id="gt" placeholder="Descrição (opcional)"><input id="gv" type="number" step="0.01" placeholder="Valor R$"><button class="b p" onclick="addGasto()">Lançar</button></div></div></div>`}
+function addGasto(){const v=+gv.value;if(!(v>0))return toast('Informe o valor.');S.gastos.push({id:Date.now(),data:gd.value,cat:gc.value,desc:gt.value,valor:v});log(`Gasto ${gc.value}: ${R$(v)}`);save();gastos()}
+function delGasto(id){const why=prompt('Justificativa para excluir:');if(!why)return;const g=S.gastos.find(x=>x.id===id);S.gastos=S.gastos.filter(x=>x.id!==id);log(`Excluiu gasto ${g.cat} ${R$(g.valor)}. ${why}`);save();gastos()}
+function importar(){const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=()=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.rooms)throw 0;if(confirm('Substituir TODOS os dados atuais pelo backup?')){S=d;S.gastos=S.gastos||[];save();render()}}catch{toast('Arquivo inválido.')}};r.readAsText(i.files[0])};i.click()}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();navigator.serviceWorker&&navigator.serviceWorker.register('sw.js')}catch{}
 
 render();
 </script>
