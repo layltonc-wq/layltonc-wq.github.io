@@ -11894,7 +11894,7 @@ function TabPrevisao(props){
               var sugestoes=editBusca.trim()?_fuzzyMeds(editBusca,medications,8):[];
               return(<div style={{marginTop:10,background:'#F8FAFC',border:'1.5px dashed '+cor,borderRadius:12,padding:'12px'}}>
                 <div style={{fontWeight:700,fontSize:12,color:'#1E293B',marginBottom:6}}>➕ Adicionar medicamento a esta ata</div>
-                <input value={editBusca} onChange={function(e){setEditBusca(e.target.value);}} placeholder="🔍 Digite o nome (ex: Ringer)..." className="inp" style={{marginBottom:6,fontSize:13}} autoFocus/>
+                <input value={editBusca} onChange={function(e){setEditBusca(e.target.value);}} placeholder="🔍 Digite o nome (ex: Ringer)..." className="inp" data-fc="ata-edit-busca" style={{marginBottom:6,fontSize:13}}/>
                 {editBusca.trim()&&<div style={{maxHeight:200,overflowY:'auto',background:'#fff',border:'1px solid #E2E8F0',borderRadius:8}}>
                   {sugestoes.length===0&&<div style={{padding:'10px 12px',fontSize:12,color:'#94A3B8'}}>Nenhum medicamento encontrado.</div>}
                   {sugestoes.map(function(x){
