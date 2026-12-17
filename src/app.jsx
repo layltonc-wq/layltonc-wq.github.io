@@ -7014,13 +7014,13 @@ function ModalConfirm({titulo,msg,onConfirm,onCancel,tipo,confirmTxt,cancelTxt})
   var icon=tipo==='danger'?'🗑️':tipo==='warning'?'⚠️':'✅';
   return(
     <div style={{position:'fixed',inset:0,background:'rgba(15,23,42,0.6)',zIndex:9999,display:'flex',alignItems:'center',justifyContent:'center',padding:20}} onClick={onCancel}>
-      <div style={{background:'#fff',borderRadius:20,padding:24,maxWidth:340,width:'100%',boxShadow:'0 20px 60px rgba(0,0,0,0.3)'}} onClick={function(e){e.stopPropagation();}}>
-        <div style={{textAlign:'center',marginBottom:16}}>
+      <div data-fc="modal-confirm" style={{background:'#fff',borderRadius:20,padding:24,maxWidth:340,width:'100%',maxHeight:'calc(100vh - 88px)',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,0.3)'}} onClick={function(e){e.stopPropagation();}}>
+        <div data-fc="modal-corpo" style={{textAlign:'center',marginBottom:16,overflowY:'auto',minHeight:0,flex:'1 1 auto',WebkitOverflowScrolling:'touch'}}>
           <div style={{width:56,height:56,borderRadius:16,background:bg,display:'flex',alignItems:'center',justifyContent:'center',fontSize:28,margin:'0 auto 12px'}}>{icon}</div>
           <div style={{fontWeight:800,fontSize:17,color:'#1E293B',marginBottom:6}}>{titulo}</div>
           <div style={{fontSize:13,color:'#64748B',lineHeight:1.5,whiteSpace:'pre-line'}}>{msg}</div>
         </div>
-        <div style={{display:'flex',gap:10,marginTop:20}}>
+        <div style={{display:'flex',gap:10,marginTop:4,flexShrink:0}}>
           {onCancel&&<button onClick={onCancel} style={{flex:1,padding:'12px',background:'#F1F5F9',border:'none',borderRadius:12,fontWeight:700,fontSize:14,color:'#64748B',cursor:'pointer'}}>{cancelTxt||'Cancelar'}</button>}
           <button onClick={onConfirm} style={{flex:1,padding:'12px',background:cor,border:'none',borderRadius:12,fontWeight:700,fontSize:14,color:'#fff',cursor:'pointer'}}>{confirmTxt||'Confirmar'}</button>
         </div>
@@ -7035,13 +7035,13 @@ function ModalAlert({titulo,msg,onClose,tipo}){
   var icon=tipo==='danger'?'❌':tipo==='warning'?'⚠️':'ℹ️';
   return(
     <div style={{position:'fixed',inset:0,background:'rgba(15,23,42,0.6)',zIndex:9999,display:'flex',alignItems:'center',justifyContent:'center',padding:20}} onClick={onClose}>
-      <div style={{background:'#fff',borderRadius:20,padding:24,maxWidth:320,width:'100%',boxShadow:'0 20px 60px rgba(0,0,0,0.3)'}} onClick={function(e){e.stopPropagation();}}>
-        <div style={{textAlign:'center',marginBottom:20}}>
+      <div data-fc="modal-alerta" style={{background:'#fff',borderRadius:20,padding:24,maxWidth:320,width:'100%',maxHeight:'calc(100vh - 88px)',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,0.3)'}} onClick={function(e){e.stopPropagation();}}>
+        <div style={{textAlign:'center',marginBottom:20,overflowY:'auto',minHeight:0,flex:'1 1 auto',WebkitOverflowScrolling:'touch'}}>
           <div style={{width:56,height:56,borderRadius:16,background:bg,display:'flex',alignItems:'center',justifyContent:'center',fontSize:28,margin:'0 auto 12px'}}>{icon}</div>
           <div style={{fontWeight:800,fontSize:17,color:'#1E293B',marginBottom:6}}>{titulo||'Atenção'}</div>
           <div style={{fontSize:13,color:'#64748B',lineHeight:1.5}}>{msg}</div>
         </div>
-        <button onClick={onClose} style={{width:'100%',padding:'12px',background:cor,border:'none',borderRadius:12,fontWeight:700,fontSize:14,color:'#fff',cursor:'pointer'}}>Entendido</button>
+        <button onClick={onClose} style={{flexShrink:0,width:'100%',padding:'12px',background:cor,border:'none',borderRadius:12,fontWeight:700,fontSize:14,color:'#fff',cursor:'pointer'}}>Entendido</button>
       </div>
     </div>
   );
