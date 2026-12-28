@@ -611,7 +611,7 @@ function getDiasVal(val,hoje){var d=_dataValidade(val);if(!d)return null;return 
 // mesmo com entregas reais acontecendo.
 function _loteFEFOAsync(medicamentoId,tenantId){
   if(!medicamentoId)return Promise.resolve(null);
-  return db.collection('entries').where('medicamentoId','==',medicamentoId).get().then(function(snap){
+  return db.collection('entries').where('tenant_id','==',tenantId).where('medicamentoId','==',medicamentoId).get().then(function(snap){
     var mine=[];
     snap.forEach(function(d){var e=d.data();if(e.tenant_id!==tenantId)return;if(_fcLocalAtivo&&!_noLocal(e,_fcLocalAtivo))return;mine.push(e);});
     mine.sort(function(a,b){return (a.criadoEm||'').localeCompare(b.criadoEm||'');});
@@ -623,7 +623,7 @@ function _loteFEFOAsync(medicamentoId,tenantId){
 // Grava uma saída já com o(s) lote(s) certo(s): o que vence primeiro (FEFO), dividindo entre lotes se um só não bastar.
 // Usado onde não há a lista de entries à mão (ex.: ATB). Se a consulta falhar, grava sem lote (como antes) em vez de travar.
 function _addSaidaFEFO(base,medId,qtd,tenantId){
-  return db.collection('entries').where('medicamentoId','==',medId).get().then(function(snap){
+  return db.collection('entries').where('tenant_id','==',tenantId).where('medicamentoId','==',medId).get().then(function(snap){
     var mine=[];snap.forEach(function(d){var e=d.data();if(e.tenant_id===tenantId&&(!_fcLocalAtivo||_noLocal(e,_fcLocalAtivo)))mine.push(e);});
     mine.sort(function(a,b){return (a.criadoEm||'').localeCompare(b.criadoEm||'');});
     var partes=[],falta=qtd;
