@@ -86,8 +86,11 @@ service cloud.firestore {
                     && request.resource.data.tenant_id != ''
                     && exists(/databases/$(database)/documents/tenants/$(request.resource.data.tenant_id))
                     && get(/databases/$(database)/documents/tenants/$(request.resource.data.tenant_id)).data.ativo == true;
+      // SEGURANÇA (28/12/2026): gestor/técnico gerencia só usuários da PRÓPRIA prefeitura e não pode mudar o tenant_id do
+      // cadastro (nem o próprio). Antes, request.resource.data.tenant_id era livre: um gestor da prefeitura A podia gravar
+      // tenant_id = B no próprio cadastro e, via sincronizarClaimUsuario, virar gestor aprovado da prefeitura B.
       allow update: if ehSuperAdmin()
-                    || (ehAdmin() && tenantOk(resource.data))
+                    || (ehAdmin() && tenantOk(resource.data) && request.resource.data.tenant_id == resource.data.tenant_id)
                     || (logado()
                         && request.auth.uid == userId
                         && request.resource.data.role == resource.data.role

@@ -62,7 +62,21 @@ exports.atualizarEstoqueAtual = onDocumentWritten('entries/{entryId}', async (ev
     try {
       const upd = { estoqueAtual: FieldValue.increment(ajustes[medicamentoId]) };
       if ((ajustesSat[medicamentoId] || 0) !== 0) upd['estoqueLocal.satelite'] = FieldValue.increment(ajustesSat[medicamentoId]);
-      await db.collection('medicamentos').doc(medicamentoId).update(upd);
+      // ISOLAMENTO ENTRE PREFEITURAS: as regras do Firestore não conferem se o medicamentoId de uma movimentação pertence à
+      // mesma prefeitura dela. Sem esta conferência, um usuário da prefeitura A conseguiria gravar uma movimentação com o
+      // medicamentoId de um item da prefeitura B e esta função (que ignora as regras) alteraria o estoque de B.
+      const medRef = db.collection('medicamentos').doc(medicamentoId);
+      const tenantEntry = (depois && depois.tenant_id) || (antes && antes.tenant_id) || null;
+      await db.runTransaction(async function (tx) {
+        const medSnap = await tx.get(medRef);
+        if (!medSnap.exists) throw new Error('medicamento não existe');
+        const tenantMed = medSnap.data().tenant_id || null;
+        if (tenantMed !== tenantEntry) {
+          logger.error('Movimentação ignorada: tenant_id diferente do medicamento', { medicamentoId, tenantEntry, tenantMed, entryId: event.params.entryId });
+          return;
+        }
+        tx.update(medRef, upd);
+      });
     } catch (e) {
       // Medicamento pode ter sido apagado com entradas/saídas órfãs ainda existindo — não deve
       // derrubar a função inteira nem as outras atualizações do mesmo evento.
