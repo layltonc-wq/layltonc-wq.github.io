@@ -4,7 +4,7 @@ const H=require('../lib/harness.js');const harness=(b,o)=>H.preparar(b,o);
 const R=require('path').resolve(__dirname,'..','..')+'/';
 const T='vicencia-pe';
 // mês cujo ÚLTIMO dia cai entre 62 e 89 dias a partir de hoje (faixa "≤ 90 dias", nunca "≤ 60"), qualquer que seja a data de hoje
-function mesFaixa90(){for(let m=1;m<=5;m++){const d=new Date();const f=new Date(d.getFullYear(),d.getMonth()+m+1,0);const dias=Math.round((f-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);if(dias>=62&&dias<=89)return String(f.getMonth()+1).padStart(2,'0')+'/'+f.getFullYear();}throw new Error('sem mês na faixa');}
+function mesFaixa90(){for(let m=1;m<=5;m++){const d=new Date();const f=new Date(d.getFullYear(),d.getMonth()+m+1,0);const dias=Math.round((f-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);if(dias>=62&&dias<=89)return String(f.getMonth()+1).padStart(2,'0')+'/'+f.getFullYear();}console.log('PULADO: hoje nenhum mês de validade cai na faixa de 61 a 90 dias (acontece em poucos dias do ano); o teste volta a rodar nos outros dias.');process.exit(0);}
 function mesAno(offDias){const d=new Date(Date.now()+offDias*864e5);return String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();}
 function seed(){
  const t0=new Date(Date.now()-40*864e5).toISOString();
