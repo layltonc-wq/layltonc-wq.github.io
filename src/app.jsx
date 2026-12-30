@@ -1,4 +1,7 @@
 var useState=React.useState,useEffect=React.useEffect,useRef=React.useRef,useMemo=React.useMemo,useCallback=React.useCallback;
+// Diagnóstico de desempenho (Meu Perfil): conta as "pausas longas" (>50 ms) em que a tela ficou travada. Só mede, não grava nada em lugar nenhum.
+window.__fcLong=window.__fcLong||{n:0,ms:0};
+try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){window.__fcLong.n++;window.__fcLong.ms+=e.duration;});}).observe({entryTypes:['longtask']});}catch(e){}
 var B='#1351B4',CFG_KEY='mt_firebase_cfg_permanent',db=null,auth=null,skipAuthCheck=false;
 var ROLES={gestor:'Gestor',farmaceutico:'Farmacêutico',auxiliar:'Auxiliar',tecnico:'Técnico',diarista:'Diarista'};
 var ROLE_ICON={gestor:'🏥',farmaceutico:'⚗️',tecnico:'🔧',auxiliar:'💊',diarista:'📋'};
@@ -4715,6 +4718,55 @@ function InstalarApp(){
     {evt&&<button type="button" data-fc="instalar-btn" onClick={function(){var e=window.__fcInstallEvt;if(!e)return;try{e.prompt();e.userChoice.then(function(){window.__fcInstallEvt=null;setTick(function(n){return n+1;});});}catch(x){}}} style={{padding:'10px 16px',borderRadius:10,border:'none',background:'#1351B4',color:'#fff',fontWeight:700,fontSize:13,cursor:'pointer'}}>Instalar</button>}
   </div>);
 }
+// ===== Diagnóstico de desempenho (Meu Perfil): o usuário toca em "Copiar" e manda o texto pro suporte. Nada é enviado sozinho. =====
+function _diagColeta(user){
+  var d=window.__fcDiag||null,nav=navigator,cn=nav.connection||{},ua=nav.userAgent||'',lg=window.__fcLong||{n:0,ms:0};
+  var br=/Edg\//.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'?';
+  var so=/Android/.test(ua)?'Android':/iPhone|iPad/.test(ua)?'iOS':/Windows/.test(ua)?'Windows':/Mac/.test(ua)?'Mac':/Linux/.test(ua)?'Linux':'?';
+  return {tS:d?+(d.t/1000).toFixed(1):null,mov:d?d.mov:null,meds:d?d.meds:null,pausasN:lg.n,pausasS:+(lg.ms/1000).toFixed(1),nucleos:nav.hardwareConcurrency||null,memGB:nav.deviceMemory||null,rede:cn.effectiveType||null,mbps:cn.downlink||null,online:nav.onLine,navegador:br,sistema:so,versao:window.__FC_VERSION||null,pref:tenantDe(user),cargo:user.role};
+}
+function DiagDesempenho(props){
+  var user=props.user;var _v=useState(0);var v=_v[1];var _ok=useState(false);var ok=_ok[0];var setOk=_ok[1];
+  var d=_diagColeta(user);
+  var nivel=d.tS==null?null:d.tS<=3?'bom':d.tS<=8?'lento':'muito';
+  var dicas=[];
+  if(d.rede&&/^(slow-2g|2g|3g)$/.test(d.rede))dicas.push('A internet deste aparelho parece fraca.');
+  if((d.nucleos&&d.nucleos<=4)||(d.memGB&&d.memGB<=2))dicas.push('O aparelho é simples (pouca memória ou processador).');
+  if(d.mov&&d.mov>40000)dicas.push('O histórico da prefeitura já é grande ('+d.mov.toLocaleString('pt-BR')+' movimentações).');
+  var texto=['Diagnóstico FarmaControl',
+    'Abriu em: '+(d.tS==null?'ainda carregando':d.tS+' s'),
+    'Movimentações no histórico: '+(d.mov==null?'-':d.mov)+' | Medicamentos: '+(d.meds==null?'-':d.meds),
+    'Pausas da tela: '+d.pausasN+' ('+d.pausasS+' s no total)',
+    'Aparelho: '+d.sistema+' / '+d.navegador+' | núcleos: '+(d.nucleos||'-')+' | memória: '+(d.memGB?d.memGB+' GB':'-'),
+    'Internet: '+(d.rede||'-')+(d.mbps?' ('+d.mbps+' Mb/s)':'')+' | online: '+(d.online?'sim':'não'),
+    'Prefeitura: '+d.pref+' | cargo: '+d.cargo+' | versão: '+(d.versao||'-')].join('\n');
+  function copiar(){
+    function fim(){setOk(true);setTimeout(function(){setOk(false);},2500);}
+    try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(texto).then(fim,function(){window.prompt('Copie o texto abaixo:',texto);});return;}}catch(e){}
+    window.prompt('Copie o texto abaixo:',texto);
+  }
+  var cor=nivel==='bom'?'#0C6B3E':nivel==='lento'?'#B45309':nivel==='muito'?'#B91C1C':'#64748B';
+  var bg=nivel==='bom'?'#DCFCE7':nivel==='lento'?'#FEF3C7':nivel==='muito'?'#FEE2E2':'#F1F5F9';
+  return(<div data-fc="diag-desempenho" style={{background:'#fff',border:'1px solid #E2E8F0',borderRadius:14,padding:'14px 16px',marginBottom:14}}>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginBottom:8}}>
+      <div style={{fontWeight:800,fontSize:13,color:'#1E293B'}}>Diagnóstico de desempenho</div>
+      <span data-fc="diag-nivel" style={{fontSize:11,fontWeight:800,padding:'3px 10px',borderRadius:99,background:bg,color:cor}}>{nivel==null?'Medindo…':nivel==='bom'?'Rápido':nivel==='lento'?'Um pouco lento':'Lento'}</span>
+    </div>
+    <div style={{fontSize:12,color:'#475569',lineHeight:1.6}}>
+      <div>Abriu em <b data-fc="diag-tempo">{d.tS==null?'…':d.tS+' s'}</b> · <b data-fc="diag-mov">{d.mov==null?'-':d.mov.toLocaleString('pt-BR')}</b> movimentações no histórico</div>
+      <div>Pausas da tela: {d.pausasN} ({d.pausasS} s)</div>
+      <div>Aparelho: {d.sistema} / {d.navegador}{d.nucleos?' · '+d.nucleos+' núcleos':''}{d.memGB?' · '+d.memGB+' GB':''}</div>
+      <div>Internet: {d.rede||'-'}{d.mbps?' ('+d.mbps+' Mb/s)':''}{d.online?'':' · sem conexão'}</div>
+    </div>
+    {dicas.length>0&&<div style={{marginTop:6,fontSize:11,color:'#B45309'}}>{dicas.map(function(t,i){return <div key={i}>• {t}</div>;})}</div>}
+    <div style={{display:'flex',gap:8,marginTop:10,flexWrap:'wrap'}}>
+      <button data-fc="diag-copiar" onClick={copiar} style={{background:'#EFF6FF',border:'none',borderRadius:8,padding:'8px 14px',fontSize:12,fontWeight:700,color:'#1351B4',cursor:'pointer'}}>{ok?'✓ Copiado':'📋 Copiar diagnóstico'}</button>
+      <button onClick={function(){v(function(x){return x+1;});}} style={{background:'#F1F5F9',border:'none',borderRadius:8,padding:'8px 14px',fontSize:12,fontWeight:700,color:'#64748B',cursor:'pointer'}}>Atualizar</button>
+    </div>
+    <div style={{fontSize:10,color:'#94A3B8',marginTop:6}}>Nada é enviado sozinho. Se o sistema estiver lento, toque em Copiar e mande o texto para o suporte.</div>
+  </div>);
+}
+
 function TabPerfil(props){var user=props.user;var onUpdate=props.onUpdate;var onLogout=props.onLogout;var entries=props.entries;var medications=props.medications;var stock=props.stock;
   var temaItaq=true;// identidade visual v2 agora é o padrão pra todos os municípios (Itaquitinga + Vicência)
   var _amb=useState((typeof window!=='undefined'&&window.__fcEnv)||'prod');var amb=_amb[0];var setAmb=_amb[1];
@@ -4950,6 +5002,7 @@ return(
     </div>
   </div>}
   {(function(){var td=tenantDe(user)+'_'+todayStr();var flag=localStorage.getItem('fc_shift_enc_'+td)||localStorage.getItem('fc_shift_saiu_'+td);if(!flag)return null;return(<button onClick={function(){localStorage.removeItem('fc_shift_enc_'+td);localStorage.removeItem('fc_shift_saiu_'+td);window.location.reload();}} style={{width:'100%',padding:'12px',background:'#EFF6FF',border:'1.5px solid #BFDBFE',borderRadius:12,color:'#1351B4',fontWeight:700,fontSize:13,cursor:'pointer',marginBottom:10}}>🔓 Voltar ao Plantão de hoje</button>);})()}
+  <DiagDesempenho user={user}/>
   <button onClick={function(){setShowLogoutConfirm(true);}} style={{width:'100%',padding:'14px',background:'#FEF2F2',border:'1.5px solid #FECACA',borderRadius:12,color:'#DC2626',fontWeight:700,fontSize:14,cursor:'pointer',marginBottom:12}}>{_semEmoji('👋 Sair da conta')}</button>
   {(user.role==='gestor'||user.role==='tecnico')&&<div style={{textAlign:'center',fontSize:10,color:'#CBD5E1',marginBottom:12}}>Cache: {(typeof window!=='undefined'&&window.__fcPersist)||'verificando…'}</div>}
 </div>);}
@@ -15414,6 +15467,8 @@ var entriesTodas=useMemo(function(){
   var rec=recentEntries.slice().sort(function(a,b){var x=a.criadoEm||'',y=b.criadoEm||'';return x<y?-1:x>y?1:0;});
   return histAntigo.concat(rec);
 },[histAntigo,recentEntries]);
+// Diagnóstico: guarda UMA vez quanto tempo (desde abrir a página) levou até o sistema ficar pronto e quantas movimentações tinha.
+useEffect(function(){if(!loading&&histPronto&&!window.__fcDiag){try{window.__fcDiag={t:Math.round(performance.now()),mov:entriesTodas.length,meds:meds.length};}catch(e){}}},[loading,histPronto]);
 // Perf DEFINITIVA (19/09/2026): stock/estoqueBruto não dependem mais de somar TODO o histórico
 // de entries (calcStock/calcStockBruto ficam mantidas só pra outros usos pontuais que ainda
 // processam um subconjunto de entries, ex.: por lote). Uma Cloud Function (functions/index.js)
