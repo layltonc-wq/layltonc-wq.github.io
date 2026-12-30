@@ -30,9 +30,11 @@ function seed(n) {
   ok(/^\d+(\.\d)? s$/.test(tempo.trim()), 'mostra quanto tempo levou para abrir ' + tempo);
   const nivel = await pg.$eval('[data-fc="diag-nivel"]', (e) => e.innerText).catch(() => '');
   ok(/Rápido|Um pouco lento|Lento/.test(nivel), 'mostra uma avaliação (Rápido / Um pouco lento / Lento): ' + nivel);
+  const fonte = await pg.$eval('[data-fc="diag-fonte"]', (e) => e.innerText).catch(() => '');
+  ok(/Histórico veio de: (servidor|cache|delta|remendo)/.test(fonte), 'mostra de onde o histórico veio (servidor ou cache) ' + fonte);
   await pg.click('[data-fc="diag-copiar"]'); await pg.waitForTimeout(300);
   const txt = await pg.evaluate(() => window.__copiado);
-  ok(!!txt && txt.includes('Movimentações no histórico: 120') && txt.includes('Abriu em:') && txt.includes('Prefeitura: ' + T), 'Copiar entrega o texto do diagnóstico ' + String(txt).slice(0, 60).replace(/\n/g, ' | '));
+  ok(!!txt && txt.includes('Movimentações no histórico: 120') && txt.includes('Histórico veio de:') && txt.includes('Abriu em:') && txt.includes('Prefeitura: ' + T), 'Copiar entrega o texto do diagnóstico ' + String(txt).slice(0, 60).replace(/\n/g, ' | '));
   ok(!!txt && !txt.includes('Fulana'), 'o texto copiado não leva o nome da pessoa');
   ok(errs.filter((e) => !e.includes('ERR_FAILED')).length === 0, 'sem erros JS ' + errs.join('|'));
   await fim(br);

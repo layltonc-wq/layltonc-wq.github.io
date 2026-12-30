@@ -4723,7 +4723,8 @@ function _diagColeta(user){
   var d=window.__fcDiag||null,nav=navigator,cn=nav.connection||{},ua=nav.userAgent||'',lg=window.__fcLong||{n:0,ms:0};
   var br=/Edg\//.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'?';
   var so=/Android/.test(ua)?'Android':/iPhone|iPad/.test(ua)?'iOS':/Windows/.test(ua)?'Windows':/Mac/.test(ua)?'Mac':/Linux/.test(ua)?'Linux':'?';
-  return {tS:d?+(d.t/1000).toFixed(1):null,mov:d?d.mov:null,meds:d?d.meds:null,pausasN:lg.n,pausasS:+(lg.ms/1000).toFixed(1),nucleos:nav.hardwareConcurrency||null,memGB:nav.deviceMemory||null,rede:cn.effectiveType||null,mbps:cn.downlink||null,online:nav.onLine,navegador:br,sistema:so,versao:window.__FC_VERSION||null,pref:tenantDe(user),cargo:user.role};
+  var fs=window.__fcHistFontes||[];var nServ=fs.filter(function(x){return x.f==='servidor';}).length;
+  return {fonte:fs.length?fs[0].f:null,nServ:nServ,cache:window.__fcPersist||null,tS:d?+(d.t/1000).toFixed(1):null,mov:d?d.mov:null,meds:d?d.meds:null,pausasN:lg.n,pausasS:+(lg.ms/1000).toFixed(1),nucleos:nav.hardwareConcurrency||null,memGB:nav.deviceMemory||null,rede:cn.effectiveType||null,mbps:cn.downlink||null,online:nav.onLine,navegador:br,sistema:so,versao:window.__FC_VERSION||null,pref:tenantDe(user),cargo:user.role};
 }
 function DiagDesempenho(props){
   var user=props.user;var _v=useState(0);var v=_v[1];var _ok=useState(false);var ok=_ok[0];var setOk=_ok[1];
@@ -4732,10 +4733,12 @@ function DiagDesempenho(props){
   var dicas=[];
   if(d.rede&&/^(slow-2g|2g|3g)$/.test(d.rede))dicas.push('A internet deste aparelho parece fraca.');
   if((d.nucleos&&d.nucleos<=4)||(d.memGB&&d.memGB<=2))dicas.push('O aparelho é simples (pouca memória ou processador).');
+  if(d.fonte==='servidor')dicas.push('O histórico foi baixado do servidor (carga completa). Se isso acontece todo dia neste aparelho, o cache dele não está guardando.');
   if(d.mov&&d.mov>40000)dicas.push('O histórico da prefeitura já é grande ('+d.mov.toLocaleString('pt-BR')+' movimentações).');
   var texto=['Diagnóstico FarmaControl',
     'Abriu em: '+(d.tS==null?'ainda carregando':d.tS+' s'),
     'Movimentações no histórico: '+(d.mov==null?'-':d.mov)+' | Medicamentos: '+(d.meds==null?'-':d.meds),
+    'Histórico veio de: '+(d.fonte||'-')+' | cargas completas do servidor: '+d.nServ+' | cache do aparelho: '+(d.cache||'-'),
     'Pausas da tela: '+d.pausasN+' ('+d.pausasS+' s no total)',
     'Aparelho: '+d.sistema+' / '+d.navegador+' | núcleos: '+(d.nucleos||'-')+' | memória: '+(d.memGB?d.memGB+' GB':'-'),
     'Internet: '+(d.rede||'-')+(d.mbps?' ('+d.mbps+' Mb/s)':'')+' | online: '+(d.online?'sim':'não'),
@@ -4754,6 +4757,7 @@ function DiagDesempenho(props){
     </div>
     <div style={{fontSize:12,color:'#475569',lineHeight:1.6}}>
       <div>Abriu em <b data-fc="diag-tempo">{d.tS==null?'…':d.tS+' s'}</b> · <b data-fc="diag-mov">{d.mov==null?'-':d.mov.toLocaleString('pt-BR')}</b> movimentações no histórico</div>
+      <div data-fc="diag-fonte">Histórico veio de: <b>{d.fonte||'-'}</b> · cargas completas: {d.nServ} · cache: {d.cache||'-'}</div>
       <div>Pausas da tela: {d.pausasN} ({d.pausasS} s)</div>
       <div>Aparelho: {d.sistema} / {d.navegador}{d.nucleos?' · '+d.nucleos+' núcleos':''}{d.memGB?' · '+d.memGB+' GB':''}</div>
       <div>Internet: {d.rede||'-'}{d.mbps?' ('+d.mbps+' Mb/s)':''}{d.online?'':' · sem conexão'}</div>
@@ -15395,7 +15399,7 @@ useEffect(function(){if(!ready||!user)return;
   // frágil em conexão fraca); só a atualização de tela que precisa ser 1x só.
   // Histórico antigo: cache local + só o que mudou (ver fcHistorico acima). Substitui a carga completa a cada abertura.
   var _hist=fcHistorico({db:db,tenant:tenantDe(user),projectId:(firebase.apps&&firebase.apps[0]&&firebase.apps[0].options&&firebase.apps[0].options.projectId)||'p',
-    onDocs:function(lista){setHistEntries(lista);setLoading(false);},
+    onDocs:function(lista,fonte){try{(window.__fcHistFontes=window.__fcHistFontes||[]).push({f:fonte||'?',n:lista.length,t:Math.round(performance.now())});}catch(e){}setHistEntries(lista);setLoading(false);},
     onPronto:function(){setHistPronto(true);}});
   unsubs.push(function(){_hist.cancelar();});
   _hist.iniciar().catch(function(){setLoading(false);setHistPronto(true);});
