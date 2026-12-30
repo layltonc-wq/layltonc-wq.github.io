@@ -3972,7 +3972,10 @@ function TabAdmin({user,entries,medications,db}){
   var _ok=sl('');var ok=_ok[0];var setOk=_ok[1];
   var _busca=sl('');var busca=_busca[0];var setBusca=_busca[1];
   var _tratamentos=sl([]);var tratamentos=_tratamentos[0];var setTratamentos=_tratamentos[1];
-  var _logs=sl([]);var logs=_logs[0];var setLogs=_logs[1];
+  // Entradas/Saídas do Painel Admin usam o histórico que o app JÁ tem na memória (props.entries = todas as prefeitura).
+  // Antes isto abria um listener próprio na coleção inteira (~19 mil leituras a CADA abertura do painel).
+  var _apag=sl({});var apagados=_apag[0];var setApagados=_apag[1];
+  var logs=React.useMemo(function(){return (entries||[]).filter(function(e){return !apagados[e.id];}).sort(function(a,b){return (b.criadoEm||'').localeCompare(a.criadoEm||'');});},[entries,apagados]);
   var _histcontas=sl([]);var histcontas=_histcontas[0];var setHistcontas=_histcontas[1];
   var _logAcesso=sl([]);var logAcesso=_logAcesso[0];var setLogAcesso=_logAcesso[1];
   // Entradas/Saídas: antes só apareciam as 100 movimentações mais recentes (entradas e saídas juntas), então um dia
@@ -3984,15 +3987,15 @@ function TabAdmin({user,entries,medications,db}){
   ef(function(){
     function comData(sn){var list=sn.docs.map(function(d){return Object.assign({id:d.id},d.data());});list.sort(function(a,b){return (b.criadoEm||'').localeCompare(a.criadoEm||'');});return list;}
     var u1=db.collection('tratamentos_atb').where('tenant_id','==',tenantDe(user)).onSnapshot(function(sn){setTratamentos(comData(sn).slice(0,50));});
-    var u2=db.collection('entries').where('tenant_id','==',tenantDe(user)).onSnapshot(function(sn){setLogs(comData(sn));});
     var u3=db.collection('logs_contas').where('tenant_id','==',tenantDe(user)).onSnapshot(function(sn){setHistcontas(comData(sn).slice(0,100));});
     var u4=db.collection('logs_acesso').where('tenant_id','==',tenantDe(user)).onSnapshot(function(sn){setLogAcesso(comData(sn).slice(0,100));},function(){});
-    return function(){u1();u2();u3();u4();};
+    return function(){u1();u3();u4();};
   },[]);
 
   function del(col,id,nome){
     if(confirmId===id){
       db.collection(col).doc(id).delete().then(function(){
+        if(col==='entries'){setApagados(function(a){var n=Object.assign({},a);n[id]=1;return n;});_bumpEntriesVersion(user,[id]);}
         setOk(nome+' apagado com sucesso!');setConfirmId('');setTimeout(function(){setOk('');},3000);
       }).catch(function(e){setOk('Erro: '+e.message);});
     } else {
@@ -15737,7 +15740,7 @@ return(
         {tab==='transferencia'&&!ro&&localAtivo&&<ErrBoundary><TabTransferencia user={user} entries={entries} medications={meds} medsCaf={medsSemLeite} localAtivo={localAtivo}/></ErrBoundary>}
         {tab==='ajuda'&&<ErrBoundary><TabAjuda user={user} onIr={function(t){setTab(t);}}/></ErrBoundary>}
         {tab==='superadmin'&&user.isSuper&&<ErrBoundary><TabSuperAdmin user={user}/></ErrBoundary>}
-        {tab==='admin'&&user.role==='tecnico'&&<TabAdmin user={user} entries={entries} medications={meds} db={db}/>}
+        {tab==='admin'&&user.role==='tecnico'&&<TabAdmin user={user} entries={entriesTodas} medications={meds} db={db}/>}
         {tab==='perfil'&&<TabPerfil user={user} onUpdate={function(u){setUser(u);}} onLogout={logout} entries={entries} medications={meds} stock={stock}/>}
       </div>
     )}
