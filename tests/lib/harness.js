@@ -27,6 +27,8 @@ async function preparar(browser, opts) {
     FCFake.install({ store: o.store, uid: o.uid, tenant: o.tenant, user: o.user });
     try { localStorage.setItem('fc_user', JSON.stringify(o.user)); } catch (e) {}
     window.__fcEnv = 'prod';
+    // a retrospectiva de fim de ano (31/12 a 20/01) nao pode atrapalhar os outros testes: data falsa fora da janela
+    try { localStorage.setItem('fc_retro_teste', '2026-06-01'); } catch (e) {}
     // os testes nao dependem do horario real (ex.: plantao so existe entre 8h e 20h)
     Date.prototype.getHours = function () { return o.hora == null ? 12 : o.hora; };
   }, opts);
