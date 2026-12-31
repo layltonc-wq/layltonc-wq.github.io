@@ -4789,7 +4789,7 @@ function _retroCalc(entries,user){
     if(e.tipo==='saida'&&_ehSaidaNaoReal(e))return;
     var q=Number(e.quantidade)||0;
     eq.reg++;if(e.tipo==='saida')eq.un+=q;if(e.medicamentoId)eq.meds[e.medicamentoId]=1;if(e.autorNome)eq.pessoas[e.autorNome]=1;
-    if(nomes[e.autorNome]){
+    if(nomes[e.autorNome]||(user&&user.uid&&e.autorId===user.uid)){
       if(e.tipo==='saida'){meu.sai++;meu.un+=q;var nm=e.medicamentoNome||'';if(nm)meu.meds[nm]=(meu.meds[nm]||0)+q;}else meu.ent++;
       meu.dias[c.slice(0,10)]=1;var m=parseInt(c.slice(5,7),10)-1;meu.meses[m]=(meu.meses[m]||0)+1;
     }
