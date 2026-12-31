@@ -15584,7 +15584,7 @@ var entriesTodas=useMemo(function(){
 // Retrospectiva 2026: abre sozinha UMA vez por pessoa, de 31/12/2026 a 20/01/2027 (depois, só pelo botão em Meu Perfil).
 // (localStorage fc_retro_teste = data falsa de "hoje", usada só nos testes.)
 useEffect(function(){
-  if(!ready||!user||!user.uid||loading||!histPronto)return;
+  if(!ready||!user||!user.uid||loading||!histPronto||window.__fcDemo)return;
   try{var hoje=localStorage.getItem('fc_retro_teste')||todayStr();if(hoje<'2026-12-31'||hoje>'2027-01-20')return;if(localStorage.getItem('fc_retro2026_'+user.uid))return;setRetroAberta(true);}catch(er){}
 },[ready,user&&user.uid,loading,histPronto]);
 function fecharRetro(){try{if(user&&user.uid)localStorage.setItem('fc_retro2026_'+user.uid,'1');}catch(er){}setRetroAberta(false);}
