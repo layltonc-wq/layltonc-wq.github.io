@@ -86,8 +86,11 @@ service cloud.firestore {
                     && request.resource.data.tenant_id != ''
                     && exists(/databases/$(database)/documents/tenants/$(request.resource.data.tenant_id))
                     && get(/databases/$(database)/documents/tenants/$(request.resource.data.tenant_id)).data.ativo == true;
+      // SEGURANÇA (31/12/2026): gestor/técnico gerencia as contas da PRÓPRIA prefeitura, mas NUNCA muda o tenant_id de uma conta (nem da dele).
+      // Antes faltava essa trava: a Cloud Function sincronizarClaimUsuario copia o tenant_id do cadastro para o login, então mudar o
+      // tenant_id passava a conta para os dados de OUTRA prefeitura. Teste: tests/emulator/isolamento-prefeituras.test.js.
       allow update: if ehSuperAdmin()
-                    || (ehAdmin() && tenantOk(resource.data))
+                    || (ehAdmin() && tenantOk(resource.data) && request.resource.data.tenant_id == resource.data.tenant_id)
                     || (logado()
                         && request.auth.uid == userId
                         && request.resource.data.role == resource.data.role

@@ -4774,6 +4774,111 @@ function DiagDesempenho(props){
   </div>);
 }
 
+// ===== Retrospectiva 2026 ("Seu ano no FarmaControl"): tela de story, uma vez por pessoa, com botão de compartilhar imagem. =====
+// Tudo calculado no aparelho, com o histórico que o app já carrega (nenhuma leitura extra). Só mostra os números da PRÓPRIA pessoa
+// (sem ranking, sem comparar com colegas) e os da equipe somados. Quem registrou vem do nome gravado em cada lançamento (autorNome).
+var _RETRO_MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function _retroNum(n){return (Number(n)||0).toLocaleString('pt-BR');}
+function _retroCalc(entries,user){
+  var nomes={};if(user&&user.name)nomes[user.name]=1;if(user&&user.email)nomes[user.email]=1;
+  var meu={sai:0,ent:0,un:0,dias:{},meses:{},meds:{}},eq={reg:0,un:0,meds:{},pessoas:{}};
+  (entries||[]).forEach(function(e){
+    var c=e.criadoEm||'';if(c.slice(0,4)!=='2026')return;
+    if(e.tipo!=='saida'&&e.tipo!=='entrada')return;
+    if(e.isAjuste||e.origemConferencia||e.ficticioDiv||e.divergenciaTipo==='real'||e.divergenciaTipo==='conferencia')return;
+    if(e.tipo==='saida'&&_ehSaidaNaoReal(e))return;
+    var q=Number(e.quantidade)||0;
+    eq.reg++;if(e.tipo==='saida')eq.un+=q;if(e.medicamentoId)eq.meds[e.medicamentoId]=1;if(e.autorNome)eq.pessoas[e.autorNome]=1;
+    if(nomes[e.autorNome]){
+      if(e.tipo==='saida'){meu.sai++;meu.un+=q;var nm=e.medicamentoNome||'';if(nm)meu.meds[nm]=(meu.meds[nm]||0)+q;}else meu.ent++;
+      meu.dias[c.slice(0,10)]=1;var m=parseInt(c.slice(5,7),10)-1;meu.meses[m]=(meu.meses[m]||0)+1;
+    }
+  });
+  function topo(o){var k=null,v=-1;for(var x in o){if(o[x]>v){v=o[x];k=x;}}return k===null?null:{k:k,v:v};}
+  var tm=topo(meu.meses),td=topo(meu.meds);
+  return {meu:{sai:meu.sai,ent:meu.ent,tot:meu.sai+meu.ent,un:meu.un,dias:Object.keys(meu.dias).length,mes:tm?{nome:_RETRO_MESES[+tm.k],n:tm.v}:null,med:td?{nome:td.k,un:td.v}:null},
+    eq:{reg:eq.reg,un:eq.un,meds:Object.keys(eq.meds).length,pessoas:Object.keys(eq.pessoas).length}};
+}
+function _retroSlides(st,user){
+  var nome=((user&&user.name)||'').trim().split(' ')[0]||'';
+  var s=[{k:'abertura',topo:'Seu 2026 no FarmaControl',grande:nome?('Olá, '+nome+'!'):'Olá!',sub:'Um resumo rápido do seu ano.'}];
+  var m=st.meu;
+  if(m.tot>0){
+    s.push({k:'registros',topo:'Você registrou',grande:_retroNum(m.tot),sub:'lançamentos: '+_retroNum(m.sai)+(m.sai===1?' saída':' saídas')+' e '+_retroNum(m.ent)+(m.ent===1?' entrada.':' entradas.')});
+    s.push({k:'dias',topo:'Você esteve presente em',grande:_retroNum(m.dias),sub:m.dias===1?'dia de trabalho no sistema.':'dias de trabalho no sistema.'});
+    if(m.mes)s.push({k:'mes',topo:'Seu mês mais movimentado',grande:m.mes.nome.charAt(0).toUpperCase()+m.mes.nome.slice(1),sub:_retroNum(m.mes.n)+(m.mes.n===1?' lançamento.':' lançamentos.')});
+    if(m.med)s.push({k:'med',topo:'O que mais passou pelas suas mãos',grande:m.med.nome,sub:_retroNum(m.med.un)+' unidades dispensadas.',pequeno:true});
+  }else{
+    s.push({k:'novo',topo:'Seus números',grande:'Em 2027 eles aparecem aqui',sub:'Você ainda não tem lançamentos em 2026. Bem-vinda(o) ao time!',pequeno:true});
+  }
+  s.push({k:'equipe',topo:'Juntos, a equipe',grande:_retroNum(st.eq.reg),sub:'lançamentos no ano, com '+_retroNum(st.eq.un)+' unidades dispensadas e '+_retroNum(st.eq.meds)+' medicamentos diferentes.'});
+  s.push({k:'final',topo:'Obrigado por cuidar do estoque da sua cidade',grande:'Feliz 2027!',sub:'Que o próximo ano seja ainda melhor.',final:true});
+  return s;
+}
+function _retroImagem(st,user){
+  return new Promise(function(resolve,reject){
+    try{
+      var W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;var x=c.getContext('2d');
+      var g=x.createLinearGradient(0,0,W*0.35,H);g.addColorStop(0,'#0A2D6E');g.addColorStop(0.55,'#0F44A0');g.addColorStop(1,'#1A6BDB');x.fillStyle=g;x.fillRect(0,0,W,H);
+      x.strokeStyle='rgba(255,255,255,0.09)';x.lineWidth=2;[[W-60,160,520],[W-60,160,380],[80,H-120,500]].forEach(function(a){x.beginPath();x.arc(a[0],a[1],a[2],0,Math.PI*2);x.stroke();});
+      var F='Inter, "Helvetica Neue", Arial, sans-serif',nome=((user&&user.name)||'').trim().split(' ')[0],m=st.meu;
+      x.textAlign='center';
+      x.fillStyle='#FCD34D';x.font='700 38px '+F;x.fillText('SEU ANO NO FARMACONTROL',W/2,380);
+      x.fillStyle='#fff';x.font='900 112px '+F;x.fillText(nome?nome:'2026',W/2,520);
+      var tem=m.tot>0;
+      x.fillStyle='#fff';x.font='900 300px '+F;x.fillText(_retroNum(tem?m.tot:st.eq.reg),W/2,860);
+      x.fillStyle='#BBD3FF';x.font='600 50px '+F;x.fillText(tem?'lançamentos em 2026':'lançamentos da equipe em 2026',W/2,940);
+      var linhas=tem?[[_retroNum(m.sai),'saídas'],[_retroNum(m.ent),'entradas'],[_retroNum(m.dias),'dias de trabalho']]:[[_retroNum(st.eq.un),'unidades dispensadas'],[_retroNum(st.eq.meds),'medicamentos'],[_retroNum(st.eq.pessoas),'pessoas no time']];
+      linhas.forEach(function(l,i){var cx=W/2+(i-1)*330;x.fillStyle='#FCD34D';x.font='900 86px '+F;x.fillText(l[0],cx,1160);x.fillStyle='#BBD3FF';x.font='600 36px '+F;x.fillText(l[1],cx,1214);});
+      if(tem&&m.med){x.fillStyle='#BBD3FF';x.font='600 40px '+F;x.fillText('Mais movimentado: '+m.med.nome,W/2,1360);}
+      x.fillStyle='#FCD34D';x.font='900 150px '+F;x.fillText('Feliz 2027!',W/2,1580);
+      x.fillStyle='#fff';x.font='800 46px '+F;x.fillText('FarmaControl',W/2,1700);
+      if(c.toBlob)c.toBlob(function(b){b?resolve(b):reject(new Error('sem imagem'));},'image/png');else reject(new Error('sem canvas'));
+    }catch(e){reject(e);}
+  });
+}
+function Retrospectiva2026(props){
+  var user=props.user,onClose=props.onClose;
+  var st=useMemo(function(){return _retroCalc(props.entries,user);},[props.entries,user&&user.uid]);
+  var slides=useMemo(function(){return _retroSlides(st,user);},[st,user&&user.uid]);
+  var _i=useState(0);var i=_i[0],setI=_i[1];var _m=useState('');var msg=_m[0],setMsg=_m[1];
+  var n=slides.length,sl=slides[Math.min(i,n-1)];
+  function prox(){if(i<n-1)setI(i+1);}
+  function ant(){if(i>0)setI(i-1);}
+  function compartilhar(){
+    setMsg('Preparando a imagem…');
+    _retroImagem(st,user).then(function(blob){
+      var arq=null;try{arq=new File([blob],'retrospectiva-farmacontrol-2026.png',{type:'image/png'});}catch(e){}
+      var dados={files:arq?[arq]:[],title:'Meu 2026 no FarmaControl',text:'Meu ano no FarmaControl. Feliz 2027!'};
+      if(arq&&navigator.share&&(!navigator.canShare||navigator.canShare(dados))){
+        return navigator.share(dados).then(function(){setMsg('');},function(e){setMsg(e&&e.name==='AbortError'?'':'Não foi possível compartilhar. A imagem foi baixada.');if(!(e&&e.name==='AbortError'))baixar(blob);});
+      }
+      baixar(blob);setMsg('Imagem salva no aparelho. É só postar!');
+    }).catch(function(){setMsg('Não foi possível gerar a imagem.');});
+  }
+  function baixar(blob){try{var u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='retrospectiva-farmacontrol-2026.png';document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(u);},4000);}catch(e){}}
+  return(<div data-fc="retro" role="dialog" aria-label="Retrospectiva 2026" style={{position:'fixed',inset:0,zIndex:10000,background:'linear-gradient(165deg,#0A2D6E 0%,#0F44A0 55%,#1A6BDB 100%)',color:'#fff',display:'flex',flexDirection:'column',fontFamily:'inherit',userSelect:'none'}}>
+    <style>{'@keyframes fcRIn{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}'}</style>
+    <div style={{display:'flex',gap:6,padding:'max(14px,env(safe-area-inset-top)) 16px 0'}}>{slides.map(function(x,k){return <div key={x.k} style={{flex:1,height:4,borderRadius:4,background:k<=i?'#FCD34D':'rgba(255,255,255,.28)'}}/>;})}</div>
+    <button data-fc="retro-fechar" onClick={onClose} aria-label="Fechar" style={{position:'absolute',top:'max(26px,calc(env(safe-area-inset-top) + 18px))',right:14,background:'rgba(255,255,255,.16)',border:'none',color:'#fff',width:40,height:40,borderRadius:20,fontSize:20,cursor:'pointer',zIndex:2}}>✕</button>
+    <div style={{flex:1,display:'flex',position:'relative',minHeight:0}}>
+      <div data-fc="retro-ant" onClick={ant} style={{flex:'0 0 30%'}}/>
+      <div data-fc="retro-prox" onClick={prox} style={{flex:1}}/>
+      <div key={sl.k} data-fc="retro-slide" style={{position:'absolute',inset:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',textAlign:'center',padding:'0 28px',pointerEvents:'none',animation:'fcRIn .5s ease both'}}>
+        <div style={{fontSize:15,fontWeight:800,letterSpacing:'.14em',textTransform:'uppercase',color:'#FCD34D',marginBottom:18,maxWidth:340}}>{sl.topo}</div>
+        <div data-fc="retro-grande" style={{fontSize:sl.pequeno?38:(String(sl.grande).length>7?56:84),fontWeight:900,letterSpacing:'-.04em',lineHeight:1.05,wordBreak:'break-word'}}>{sl.grande}</div>
+        <div style={{fontSize:18,fontWeight:600,color:'#BBD3FF',marginTop:16,maxWidth:320,lineHeight:1.35}}>{sl.sub}</div>
+        {sl.final&&<div style={{pointerEvents:'auto',marginTop:34,display:'flex',flexDirection:'column',gap:12,alignItems:'center'}}>
+          <button data-fc="retro-compartilhar" onClick={compartilhar} style={{background:'#FCD34D',color:'#0A2D6E',border:'none',borderRadius:99,padding:'15px 34px',fontSize:17,fontWeight:900,cursor:'pointer'}}>Compartilhar minha retrospectiva</button>
+          <button data-fc="retro-fim" onClick={onClose} style={{background:'transparent',color:'#fff',border:'1.5px solid rgba(255,255,255,.5)',borderRadius:99,padding:'12px 30px',fontSize:15,fontWeight:700,cursor:'pointer'}}>Fechar</button>
+          <div data-fc="retro-msg" style={{minHeight:20,fontSize:13,color:'#BBD3FF'}}>{msg}</div>
+        </div>}
+      </div>
+    </div>
+    <div style={{textAlign:'center',fontSize:12,color:'rgba(255,255,255,.6)',padding:'0 0 max(14px,env(safe-area-inset-bottom))'}}>{i<n-1?'Toque para avançar':''}</div>
+  </div>);
+}
+
 function TabPerfil(props){var user=props.user;var onUpdate=props.onUpdate;var onLogout=props.onLogout;var entries=props.entries;var medications=props.medications;var stock=props.stock;
   var temaItaq=true;// identidade visual v2 agora é o padrão pra todos os municípios (Itaquitinga + Vicência)
   var _amb=useState((typeof window!=='undefined'&&window.__fcEnv)||'prod');var amb=_amb[0];var setAmb=_amb[1];
@@ -5009,6 +5114,7 @@ return(
     </div>
   </div>}
   {(function(){var td=tenantDe(user)+'_'+todayStr();var flag=localStorage.getItem('fc_shift_enc_'+td)||localStorage.getItem('fc_shift_saiu_'+td);if(!flag)return null;return(<button onClick={function(){localStorage.removeItem('fc_shift_enc_'+td);localStorage.removeItem('fc_shift_saiu_'+td);window.location.reload();}} style={{width:'100%',padding:'12px',background:'#EFF6FF',border:'1.5px solid #BFDBFE',borderRadius:12,color:'#1351B4',fontWeight:700,fontSize:13,cursor:'pointer',marginBottom:10}}>🔓 Voltar ao Plantão de hoje</button>);})()}
+  {props.onRetro&&<button data-fc="retro-abrir" onClick={props.onRetro} style={{width:'100%',marginBottom:14,padding:'14px',background:'linear-gradient(135deg,#0A2D6E,#1351B4)',border:'none',borderRadius:14,color:'#fff',fontSize:14,fontWeight:800,cursor:'pointer'}}>🎆 Ver minha retrospectiva 2026</button>}
   <DiagDesempenho user={user}/>
   <button onClick={function(){setShowLogoutConfirm(true);}} style={{width:'100%',padding:'14px',background:'#FEF2F2',border:'1.5px solid #FECACA',borderRadius:12,color:'#DC2626',fontWeight:700,fontSize:14,cursor:'pointer',marginBottom:12}}>{_semEmoji('👋 Sair da conta')}</button>
   {(user.role==='gestor'||user.role==='tecnico')&&<div style={{textAlign:'center',fontSize:10,color:'#CBD5E1',marginBottom:12}}>Cache: {(typeof window!=='undefined'&&window.__fcPersist)||'verificando…'}</div>}
@@ -15250,6 +15356,7 @@ var _avisoConv=useState(_CONVITE_URL);var avisoConv=_avisoConv[0];var setAvisoCo
 var _tenantVer=useState(0);var tenantVer=_tenantVer[0];var setTenantVer=_tenantVer[1];
 var _destSaida=useState('sus');var destinoSaida=_destSaida[0];var setDestinoSaida=_destSaida[1];var _ubsSaida=useState('');var ubsSaida=_ubsSaida[0];var setUbsSaida=_ubsSaida[1];var _destCfgRaw=useState(null);var destCfgRaw=_destCfgRaw[0];var setDestCfgRaw=_destCfgRaw[1];
 var _histPronto=useState(false);var histPronto=_histPronto[0];var setHistPronto=_histPronto[1];
+var _retro=useState(false);var retroAberta=_retro[0];var setRetroAberta=_retro[1];
 var _ready=useState(false);var ready=_ready[0];var setReady=_ready[1];var _user=useState(null);var user=_user[0];var setUser=_user[1];var _histEntries=useState([]);var histEntries=_histEntries[0];var setHistEntries=_histEntries[1];var _recentEntries=useState([]);var recentEntries=_recentEntries[0];var setRecentEntries=_recentEntries[1];var _fcWinStart=useRef(null);if(!_fcWinStart.current){var _w0=new Date();_w0.setDate(_w0.getDate()-3);_fcWinStart.current=_w0.toISOString();}var _repoN=useState(0);var repoNovos=_repoN[0],setRepoNovos=_repoN[1];var _meds=useState([]);var medsTodos=_meds[0];var setMeds=_meds[1];var _loading=useState(true);var loading=_loading[0];var setLoading=_loading[1];var _tab=useState('dashboard');var tab=_tab[0];var setTab=_tab[1];useEffect(function(){_fcCtx.user=user;_fcCtx.tab=tab;},[user,tab]);var _menuAberto=useState(false);var menuAberto=_menuAberto[0];var setMenuAberto=_menuAberto[1];var _showSairModal=useState(false);var showSairModal=_showSairModal[0];var setShowSairModal=_showSairModal[1];var _pending=useState(0);var pending=_pending[0];var setPending=_pending[1];var _alertCount=useState(0);var alertCount=_alertCount[0];var setAlertCount=_alertCount[1];
 var _convites=useState([]);var convites=_convites[0];var setConvites=_convites[1];
 var _lowStock=useState([]);var lowStock=_lowStock[0];var setLowStock=_lowStock[1];var _solicitCount=useState(0);var solicitCount=_solicitCount[0];var setSolicitCount=_solicitCount[1];var _online=useState(navigator.onLine);var online=_online[0];var setOnline=_online[1];var _busca=useState(false);var busca=_busca[0];var setBusca=_busca[1];var _showSolicit=useState(false);var showSolicit=_showSolicit[0];var setShowSolicit=_showSolicit[1];var _showShift=useState(false);var showShift=_showShift[0];var setShowShift=_showShift[1];var _showShiftModal=useState(false);var showShiftModal=_showShiftModal[0];var setShowShiftModal=_showShiftModal[1];
@@ -15474,6 +15581,13 @@ var entriesTodas=useMemo(function(){
   var rec=recentEntries.slice().sort(function(a,b){var x=a.criadoEm||'',y=b.criadoEm||'';return x<y?-1:x>y?1:0;});
   return histAntigo.concat(rec);
 },[histAntigo,recentEntries]);
+// Retrospectiva 2026: abre sozinha UMA vez por pessoa, de 31/12/2026 a 20/01/2027 (depois, só pelo botão em Meu Perfil).
+// (localStorage fc_retro_teste = data falsa de "hoje", usada só nos testes.)
+useEffect(function(){
+  if(!ready||!user||!user.uid||loading||!histPronto||window.__fcDemo)return;
+  try{var hoje=localStorage.getItem('fc_retro_teste')||todayStr();if(hoje<'2026-12-31'||hoje>'2027-01-20')return;if(localStorage.getItem('fc_retro2026_'+user.uid))return;setRetroAberta(true);}catch(er){}
+},[ready,user&&user.uid,loading,histPronto]);
+function fecharRetro(){try{if(user&&user.uid)localStorage.setItem('fc_retro2026_'+user.uid,'1');}catch(er){}setRetroAberta(false);}
 // Diagnóstico: guarda UMA vez quanto tempo (desde abrir a página) levou até o sistema ficar pronto e quantas movimentações tinha.
 useEffect(function(){if(!loading&&histPronto&&!window.__fcDiag){try{window.__fcDiag={t:Math.round(performance.now()),mov:entriesTodas.length,meds:meds.length};}catch(e){}}},[loading,histPronto]);
 // Perf DEFINITIVA (19/09/2026): stock/estoqueBruto não dependem mais de somar TODO o histórico
@@ -15649,6 +15763,7 @@ return(
   {/* CONTEÚDO PRINCIPAL */}
   <div style={{position:'relative',zIndex:1}}>
   {busca&&<BuscaGlobal entries={entries} medications={meds} onClose={function(){setBusca(false);}}/>}
+  {retroAberta&&user&&<Retrospectiva2026 user={user} entries={entriesTodas} onClose={fecharRetro}/>}
   {showSolicit&&<SolicitModal user={user} medications={meds} onClose={function(){setShowSolicit(false);}}/>}
   {user&&user.role==='farmaceutico'&&solicitacoesPlantao.length>0&&<SolicitacoesPlantaoModal list={solicitacoesPlantao} onApprove={aprovarEntradaPlantao} onDeny={recusarEntradaPlantao} onClose={function(){setSolicitacoesPlantao([]);}}/>}
 
@@ -15741,7 +15856,7 @@ return(
         {tab==='ajuda'&&<ErrBoundary><TabAjuda user={user} onIr={function(t){setTab(t);}}/></ErrBoundary>}
         {tab==='superadmin'&&user.isSuper&&<ErrBoundary><TabSuperAdmin user={user}/></ErrBoundary>}
         {tab==='admin'&&user.role==='tecnico'&&<TabAdmin user={user} entries={entriesTodas} medications={meds} db={db}/>}
-        {tab==='perfil'&&<TabPerfil user={user} onUpdate={function(u){setUser(u);}} onLogout={logout} entries={entries} medications={meds} stock={stock}/>}
+        {tab==='perfil'&&<TabPerfil user={user} onUpdate={function(u){setUser(u);}} onLogout={logout} entries={entries} medications={meds} stock={stock} onRetro={function(){setRetroAberta(true);}}/>}
       </div>
     )}
   </div>
