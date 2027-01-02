@@ -917,10 +917,6 @@ function Auth(props){
                 setErr('❌ '+msg);
               });}} style={{background:'none',border:'none',color:B,fontSize:12,cursor:'pointer',width:'100%',textAlign:'center',padding:'4px'}}>Esqueci minha senha</button>
       </div>
-      <div style={{marginTop:24,textAlign:'center'}}>
-        <span style={{fontSize:11,color:'rgba(255,255,255,0.2)',letterSpacing:'.06em'}}>Desenvolvido por </span>
-        <span style={{fontSize:11,color:'rgba(255,255,255,0.38)',fontWeight:700,letterSpacing:'.04em'}}>Laylton Carlos</span>
-      </div>
     </div>
   );}
 
